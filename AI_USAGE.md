@@ -1,105 +1,69 @@
 # How AI built Sovereign
 
-Sovereign was built by a two-person team working with an AI coding agent, [Claude Code](https://claude.com/claude-code)
-(Anthropic), running in a terminal on our own Linux machine and driven from a phone. **The agent wrote the code, tests,
-scripts, website, app and docs in this repository** during the challenge's build window, using the official
-[Aevum Starter Kit](https://github.com/qday-io/aevum-starter-kit) as the reference for the chain setup and the gasless
-payment pattern. The humans chose what to build, set the design and the rules, made the product decisions, reviewed the
-results, and did the steps only a person can do (signing in, Discord verification, claiming test tokens, approving
-anything that could cost money).
+Sovereign was built by Nikhil P N, with ideas and product direction from Hina Hanan, working with an AI coding agent,
+[Claude Code](https://claude.com/claude-code) (Anthropic), running in a terminal on our own Linux machine and driven from a phone.
 
-| | |
-| --- | --- |
-| Agent | Claude Code, one long session per working day, plus short sub-agents for research and the front end |
-| Written by the agent | contracts, 49 Foundry tests + 1 fork test, deploy and demo scripts, the relayer and faucet, the secretary bot, the site, the app, the docs |
-| Written by hand | no code; `tools/check-shanghai.mjs` and the test token mock come from the Aevum Starter Kit (MIT, see `NOTICE.md`) |
-| Commits | made by the agent in small steps; they carry the owner's git name and a `Co-Authored-By` line |
+- **Written by the agent:** the contracts, tests, scripts, relayer and faucet, secretary bot, website, app and docs in
+  this repository, during the challenge's build window (first commit 21 Nov 2026).
+- **Done by the humans:** choosing the challenge, the track and the name; the product calls (members never need gas, the
+  payee lock, practice circles with bot members); the visual design, from a reference wallet screenshot; trying every
+  version on a phone; and every step only a person can do: signing in, Discord verification, claiming test tokens with
+  QDay's `/faucet`, and approving anything that could cost money.
+- **Commits:** made by the agent in small, one-concern steps, under the owner's git name with a `Co-Authored-By` line.
+- **Copied, not written:** `tools/check-shanghai.mjs` and the gasless-payment pattern come from QDay's
+  [Aevum Starter Kit](https://github.com/qday-io/aevum-starter-kit) (MIT). OpenZeppelin and forge-std are submodules.
+  See [`NOTICE.md`](NOTICE.md).
 
-## 1. The workflow
+Sovereign itself uses no AI at run time. The contracts, relayer, bot and app are deterministic code.
 
-The owner asks in plain words, often voice-typed ("make members never need gas"). The agent researches first (QDay's
-docs, the chain itself; it confirmed on chain that tUSD8 supports EIP-3009 and EIP-2612 before designing gasless actions),
-builds in small one-concern commits, proves each feature on the Aevum testnet, screenshots anything visual at phone and
-desktop sizes, and then the owner tries it on his phone and sends feedback.
+## How the agent worked
+The owner asks in plain words, often voice-typed ("make members never need gas"). The agent researches first: QDay's
+docs and the starter kit, then the chain itself. Before designing gasless actions it confirmed on chain that tUSD8 supports
+EIP-3009 and EIP-2612, and it found that Aevum runs the Shanghai EVM with no supported bundler or paymaster for this
+challenge, so gasless had to be EIP-3009 plus our own relayer, and every limit had to live in our own contract.
+It then builds in small commits, proves each feature on the Aevum testnet, screenshots anything visual at phone and
+desktop sizes, and the owner tries it on his phone and sends feedback.
 
-## 2. The generated work
+## How each part was checked
+| Part | How it was checked | Where |
+|---|---|---|
+| Contract rules | 49 Foundry tests: unit, signature tampering and replay (another circle, another round, an altered payee), fuzz, and 4 invariants over random action sequences (money conserved, always solvent, rounds consistent, withdrawals covered) | `test/`, `make test` |
+| Against the real token | a whole gasless circle on a local fork of Aevum with the real tUSD8 | `test/fork/AevumFork.t.sol`, `make test-fork` |
+| Aevum compatibility | QDay's own Shanghai opcode check on every build | `tools/check-shanghai.mjs`, `make build` |
+| Relayer rails | 13 checks against a fork: replay, wrong target, off-list function, a signature window over an hour, rate limit, faucet once per address | `scripts/test-relay.ts` |
+| On chain | a whole 3-member circle (29 transactions) and the safety paths (34) on the real testnet; the members' addresses still hold no tQDAY and have nonce 0 | [`docs/PROOF.md`](docs/PROOF.md) |
+| App and site | headless Chrome clicking through at phone and desktop widths, screenshots read by eye after each change | (not in the repo) |
+| Docs | every address, transaction and test count in the README re-read from the chain or the test run before publishing; a one-minute check for judges | [`AGENTS.md`](AGENTS.md) |
 
-| Area | What | Where |
-| --- | --- | --- |
-| Contracts | `SovereignCircle` (pledges, auction, quorum release, payee lock, standing orders, security, dissolve, a signed version of every action) and one `SovereignFactory` (EIP-1167 clones, gasless open) | `src/` |
-| Tests | 49 tests: unit, signature tampering and replay, fuzz, invariants (money conserved, always solvent, nobody wins twice); 1 fork test on the real tUSD8 | `test/` |
-| Scripts | deploy, a full demo circle, the safety-path proofs, a relayer test suite, local fork setup and app server | `script/`, `scripts/` |
-| Relayer | allow-list, simulate first, one-hour signature windows, rate limits, daily gas cap; a starter faucet | `api/`, `docs/API.md` |
-| Secretary bot | collects standing orders, closes auctions, releases pots, pays out, cancels unfilled circles, plays two bot members in practice circles | `bot/secretary.ts` |
-| Site and app | installable app with Live and Demo modes; How it works, Live, Security and Proof pages read from the chain | `web-src/`, `web-app/`, `web/` |
+## Where the agent was wrong (and what caught it)
+| When | Mistake | Caught by | Fix |
+|---|---|---|---|
+| 21 Nov | On dissolve, a past winner got their held security back while members who never won took a loss | its own dissolve test | held security joins the refund pool (commit `9126027`, `test/Dissolve.t.sol`) |
+| 21 Nov | Functions with many signature fields hit "stack too deep" | the compiler | fields grouped into small structs |
+| 21 Nov | A factory that embedded the whole circle was over the 24 KB contract limit | `forge build --sizes` | circles are EIP-1167 clones of one implementation |
+| 21 Nov | Settings that move constants around (IR, low optimizer runs) produced bytecode QDay's check reads as Cancun opcodes | `check-shanghai.mjs` | optimizer runs 200, no IR; the reason is written in `foundry.toml` |
+| 21 Nov | The site's home page was 464 px wide on a 412 px phone, so it panned sideways | a phone-width screenshot | the phone's glow is clipped on narrow screens |
+| 21 Nov | The first front end looked machine-made | the owner's review | rebuilt in the reference wallet design, with a Live/Demo toggle |
+| 23 Nov | Leaving a forming circle swapped the last member into the leaver's seat, so "earliest-joined" (who takes a pot nobody bid on) could change | a re-read of the contract before the final deploy | leaving keeps the join order, pinned by `test_LeaveKeepsJoinOrder` (commit `e7ad021`); contracts redeployed and the proof re-run |
 
-## 3. The human contribution
+## Things that did not work
+- **QDay's paymaster and session-key accounts.** The platform describes them, but the starter kit says there is no
+  supported bundler or paymaster for this challenge. We did not fake one: members sign EIP-3009 and EIP-712 messages, our
+  relayer pays the gas, and the spend caps, expiry and revocation live in the circle contract.
+- **An ERC-8004 identity for the secretary bot.** The registry is not open for this challenge, so the bot has none yet. It is on the roadmap.
+- **Post-quantum signatures.** Aevum accounts are still ECDSA today, so Sovereign makes no post-quantum claim.
+- **Logs over long ranges.** Aevum's RPC caps `eth_getLogs` at 1,000 blocks; the site and app read logs in chunks.
 
-**Nikhil P N** (builder, registered on DoraHacks) chose the challenge, the track and the name; set the design from a
-reference screenshot; made the product calls (no gas for members, the payee lock, practice circles with bots); tested
-every version on his phone; and did what only a person can (sign-ins, Discord verification, `/faucet`, approving costs).
-**Hina Hanan**: ideas and product direction.
+## What the agent did not do
+It did not decide what Sovereign is for or who it serves, hold or move anything of value, solve a human check, or type
+passwords or codes. Every key it used is a throwaway testnet key kept outside the repository, and the relayer and bot keys
+hold only test gas.
 
-The agent decided the technical details: contract design, security model, tests, the relayer's rails and the front-end
-architecture. The owner reviewed results rather than every line of code.
-
-## 4. How the work was checked
-
-- **Foundry:** `make test` runs 49 tests; `make test-fork` runs a whole gasless circle against the real tUSD8 on a fork.
-- **QDay's own check:** `make build` runs the starter kit's Shanghai opcode check.
-- **The chain:** `docs/PROOF.md` lists a full three-member circle (29 transactions, members held no gas token) and the
-  safety paths (34 transactions: unfilled circle refunded, stalled circle dissolved, security paying a missed share,
-  standing order revoked, relayer refusing a call that would revert).
-- **The relayer:** `scripts/test-relay.ts` runs 13 checks against a fork (replay, wrong target, off-list function, long
-  signature window, rate limit, faucet once per address).
-- **The app:** headless-browser scripts click through it at phone and desktop sizes.
-
-## 5. The AI as security reviewer
-
-| Attack | Why it fails |
-| --- | --- |
-| The organiser takes the pot | no owner, admin, upgrade or withdraw function; the fee is capped |
-| A stolen key redirects the pot | the payee is fixed at close; a change waits a delay, is visible to all, and one signature cancels it (on chain in `docs/PROOF.md`) |
-| The relayer changes what was signed | amount, round, payee and discount are all inside the signature |
-| A signature is replayed or reused elsewhere | per-member nonces, used EIP-3009 nonces, the circle's address in every message |
-| A standing order is abused | one share per round, at most N rounds, until it expires, revocable |
-| A winner stops paying | held security pays their later shares (on chain) |
-| A round stalls | anyone dissolves after the grace period; refunds pro rata (on chain) |
-| Someone burns the relayer's gas | allow-list, simulate first, short windows, rate limits, daily cap; the key holds only gas |
-
-## 6. The AI as autonomous tester
-
-The secretary bot (`bot/secretary.ts`) never stops: it tends every circle the factory created, plays two friendly
-members (Ah Ming and Kitty) in visitors' practice circles, and pays out what each member is owed. Its transactions are
-public on the explorer.
-
-## 7. Guardrails
-
-Testnet only: every key is a throwaway testnet key outside the repository, and the relayer and the bot hold only gas.
-Anything that costs money or acts outward (sign-ins, posts, registering) waits for a person; test tokens came only from
-QDay's faucet.
-
-## 8. Where the AI was wrong
-
-| Mistake | Caught by | Fix |
-| --- | --- | --- |
-| On dissolve, a past winner got their security back while non-winners took a loss | its own dissolve test | security joins the refund pool |
-| "Stack too deep" on functions with many signature fields | the compiler | fields grouped into small structs |
-| The factory embedding the circle was over the 24 KB limit | `forge build --sizes` | circles are EIP-1167 clones |
-| IR or low optimizer runs placed constants that QDay's check reads as Cancun opcodes | `check-shanghai.mjs` | optimizer runs 200, no IR, reason in `foundry.toml` |
-| The first front end looked machine-made | the owner's review | rebuilt in the reference wallet design with a Live/Demo toggle |
-
-## 9. What the AI did not do
-
-It did not decide what Sovereign is for or who it serves, hold or move real money, or type passwords or codes.
-Sovereign itself uses no AI at run time: the contracts, relayer, bot and app are deterministic.
-
-## Reproduce
-
+## Reproduce the checks
 ```bash
-make build                       # compile + QDay's Shanghai opcode check
-make test                        # 49 tests (unit, fuzz, invariant)
-make test-fork                   # 1 fork test: a whole gasless circle with the real tUSD8
+make build       # compile + QDay's Shanghai opcode check
+make test        # 49 tests (unit, fuzz, invariant)
+make test-fork   # 1 fork test: a whole gasless circle with the real tUSD8
 ```
 Everything else (a local fork, the app, the bot, the demo circle and the safety paths) is in the README's
 [step-by-step reproduction](README.md#reproduce-it-step-by-step).

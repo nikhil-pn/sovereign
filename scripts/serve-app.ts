@@ -25,7 +25,7 @@ const TYPES: Record<string, string> = {
 const rpc = aevum.rpcUrls.default.http[0];
 const bundle = await build({
   entryPoints: ["web-src/app/main.ts"], bundle: true, platform: "browser", format: "esm", target: "es2022", write: false,
-  define: { "process.env.AEVUM_RPC": JSON.stringify(rpc), "process.env.SOVEREIGN_FACTORY": JSON.stringify(FACTORY) },
+  define: { "process.env.AEVUM_RPC": JSON.stringify(rpc), "process.env.SOVEREIGN_FACTORY": JSON.stringify(FACTORY), "process.env.SOVEREIGN_AGENT": "undefined" },
   logLevel: "warning",
 });
 const appJs = bundle.outputFiles[0].contents;

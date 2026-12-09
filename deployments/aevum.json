@@ -4,14 +4,27 @@
   "rpc": "https://rpc-test.qday.info",
   "explorer": "https://explorer-test.qday.info",
   "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
-  "implementation": "0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922",
-  "factory": "0xc81C215C64A5145067f56DD461Cb058f05A7c898",
-  "deployBlock": 3863334,
-  "factoryDeployBlock": 3863336,
+  "implementation": "0x26D8c7630A20838a3f004EE892DFeA0051CEa209",
+  "factory": "0x578caD8b205a9d7C005A5b881146D7205fd172B6",
+  "deployBlock": 5307886,
+  "factoryDeployBlock": 5307886,
   "deployTxs": {
-    "implementation": "0x6209a41d78c622304331520e06bb259c16d7db2379ef1a19cf9b60f77bbdaf44",
-    "factory": "0x046cd5161240b79c31665208f304e228fbb3eba617a6479771081a452c884187"
+    "implementation": "0x8d3a2859776e74b0995dbe6ed0eeab0a9820d1d2ddf21cfb5044f5dc64bdef9e",
+    "factory": "0x0b3a1bcae1eb03ea67aaf2896569e60bcbf8b4b465cfe3a6f67c18fddde52bfc"
   },
   "deployer": "0x1b062F21511BA1807E9053A57b40c32fb4C31f8b",
-  "verified": true
+  "verified": true,
+  "version": "v2",
+  "previous": [
+    {
+      "factory": "0xc81C215C64A5145067f56DD461Cb058f05A7c898",
+      "implementation": "0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922",
+      "factoryDeployBlock": 3863336,
+      "deployTxs": {
+        "implementation": "0x6209a41d78c622304331520e06bb259c16d7db2379ef1a19cf9b60f77bbdaf44",
+        "factory": "0x046cd5161240b79c31665208f304e228fbb3eba617a6479771081a452c884187"
+      },
+      "note": "v1 (22 Nov 2026): 5 circles, 9 pots paid; replaced 10 Dec by v2 (eligibility fix + bid mandates). Its circles stay on chain as proof."
+    }
+  ]
 }

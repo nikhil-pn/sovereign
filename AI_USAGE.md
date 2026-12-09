@@ -25,7 +25,7 @@ It then builds in small commits, proves each feature on the Aevum testnet, scree
 desktop sizes, and the owner tries it on his phone and sends feedback.
 
 ## v2 (9 and 10 December)
-Before the final release, a review panel read the v1 contract and found a high-severity bug: a member could skip rounds,
+Before the final release, a panel of independent AI review agents read the v1 contract and found a high-severity bug: a member could skip rounds,
 pay one later round, bid and win, and still share the dividends of rounds they skipped. Coding agents then wrote the fix
 (`isEligible`: only members who paid every round may bid or win by default; a round's dividend goes only to its payers),
 the bid mandates and the bidding agent, the relayer and app changes, and three smaller fixes from the same review (payee
@@ -56,7 +56,7 @@ is in [`docs/SECURITY.md`](docs/SECURITY.md#review-log).
 | 21 Nov | The site's home page was 464 px wide on a 412 px phone, so it panned sideways | a phone-width screenshot | the phone's glow is clipped on narrow screens |
 | 21 Nov | The first front end looked machine-made | the owner's review | rebuilt in the reference wallet design, with a Live/Demo toggle |
 | 23 Nov | Leaving a forming circle swapped the last member into the leaver's seat, so "earliest-joined" (who takes a pot nobody bid on) could change | a re-read of the contract before the final deploy | leaving keeps the join order, pinned by `test_LeaveKeepsJoinOrder` (commit `e7ad021`); contracts redeployed and the proof re-run |
-| 10 Dec | v1 let a member who skipped rounds still win a later round and share the dividends of rounds they skipped | a review panel, before the final release | `isEligible` and payer-only dividends; v2 deployed, `test_SkippedRoundMeansNoBid`, `test_DividendOnlyToPayers` |
+| 10 Dec | v1 let a member who skipped rounds still win a later round and share the dividends of rounds they skipped | independent AI review agents, before the final release | `isEligible` and payer-only dividends; v2 deployed, `test_SkippedRoundMeansNoBid`, `test_DividendOnlyToPayers` |
 
 ## Things that did not work
 - **QDay's ERC-4337 bundler and ERC-8004 registry.** When we designed Sovereign the starter kit listed no supported

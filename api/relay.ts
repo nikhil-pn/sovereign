@@ -7,9 +7,11 @@
 //  - per-IP and per-member rate limits and a daily gas cap (in memory, per instance)
 //  - the relayer key holds only gas; the contract paths it can reach cannot send a member's money anywhere
 //    except into their circle or to their own locked payee
+//  - one safe retry when the RPC times out or a nonce is taken (scripts/lib/send.ts); a slow RPC is 503 RPC_BUSY
 import { BaseError, ContractFunctionRevertedError, formatEther, type AbiFunction, type AbiParameter, type Address } from "viem";
 import { circleAbi, factoryAbi } from "../scripts/lib/abi";
-import { ApiError, FACTORY, asAddress, body, clientIp, explorerTx, limit, publicClient, send, walletFromEnv, type Req, type Res } from "./lib/shared";
+import { isRpcTimeout, sendContractTx } from "../scripts/lib/send";
+import { ALL_FACTORIES, ApiError, FACTORY, RPC_BUSY_MESSAGE, asAddress, body, clientIp, explorerTx, limit, publicClient, send, walletFromEnv, type Req, type Res } from "./lib/shared";
 
 const MAX_WINDOW_SEC = 3600n;
 const DAILY_GAS_CAP_WEI = BigInt(process.env.RELAY_DAILY_GAS_CAP_WEI ?? "50000000000000000"); // 0.05 tQDAY
@@ -27,6 +29,9 @@ const ALLOWED: Record<string, { on: "factory" | "circle"; member?: number; windo
   requestPayeeChangeWithSig: { on: "circle", member: 0, windows: (a) => [a[3] as bigint] },
   cancelPayeeChangeWithSig: { on: "circle", member: 0, windows: (a) => [a[1] as bigint] },
   leaveWithSig: { on: "circle", member: 0, windows: (a) => [a[1] as bigint] },
+  // v2 bid mandates. Only the signature's deadline is a short window; the mandate itself may last the circle.
+  setBidMandateWithSig: { on: "circle", member: 0, windows: (a) => [a[2] as bigint] },
+  revokeBidMandateWithSig: { on: "circle", member: 0, windows: (a) => [a[1] as bigint] },
   closeAuction: { on: "circle", windows: () => [] },
   release: { on: "circle", windows: () => [] },
   cancelUnfilled: { on: "circle", windows: () => [] },
@@ -45,7 +50,7 @@ const FRIENDLY: Record<string, string> = {
   AlreadyPaid: "You have already paid this round.",
   TooLate: "Bidding for this round has ended.",
   TooEarly: "Bidding is still open for this round.",
-  NotEligible: "Only members who paid this round and have not taken a pot yet can bid.",
+  NotEligible: "Only members who paid every round so far and have not taken a pot yet can bid.",
   DiscountTooHigh: "That discount is above this circle's limit.",
   BidNotHigher: "A bid must be higher than the best bid so far.",
   AlreadyClosed: "This round's auction is already closed.",
@@ -67,6 +72,11 @@ const FRIENDLY: Record<string, string> = {
   BadParams: "One of the circle settings is out of range.",
   TokenCallFailed: "The tUSD8 transfer failed. Check the balance.",
   ZeroAddress: "An address is missing.",
+  NoWinner: "Nobody in this circle can take this round's pot (everyone left has missed a payment or already won).",
+  BadMandate: "That bidding agent cannot be set: check the agent address, the cap (at most the circle's limit) and a future expiry.",
+  NotAgent: "Only the agent this member named can bid for them, and only while the mandate is active.",
+  MandateExpired: "This member's bidding mandate has expired.",
+  OverMandate: "That bid is above the cap this member gave their agent.",
 };
 
 // ------------------------------------------------------------ argument decoding (decimal strings → bigint)
@@ -141,11 +151,18 @@ export default async function handler(req: Req, res: Res) {
     const rule = ALLOWED[fn];
     const to = asAddress(target, "target");
 
-    // Only our factory, or circles our factory created.
+    // Only our current factory (new circles open on it alone), or circles any of our factories created
+    // (v1 circles stay usable; functions they do not have simply fail the simulation).
     if (rule.on === "factory") {
       if (to.toLowerCase() !== FACTORY.toLowerCase()) throw new ApiError(400, "NOT_ALLOWED", "Unknown factory.");
     } else {
-      const ok = await publicClient.readContract({ address: FACTORY, abi: factoryAbi, functionName: "isCircle", args: [to] });
+      let ok = false;
+      for (const f of ALL_FACTORIES) {
+        if (await publicClient.readContract({ address: f, abi: factoryAbi, functionName: "isCircle", args: [to] })) {
+          ok = true;
+          break;
+        }
+      }
       if (!ok) throw new ApiError(400, "NOT_ALLOWED", "That is not a Sovereign circle.");
     }
 
@@ -174,6 +191,7 @@ export default async function handler(req: Req, res: Res) {
         args: decoded as never,
       }));
     } catch (e) {
+      if (isRpcTimeout(e)) throw new ApiError(503, "RPC_BUSY", RPC_BUSY_MESSAGE);
       if (e instanceof BaseError) {
         const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
         const name = rev?.data?.errorName ?? "";
@@ -186,7 +204,15 @@ export default async function handler(req: Req, res: Res) {
     const gasPrice = await publicClient.getGasPrice();
     chargeGas((gas * 12n) / 10n * gasPrice);
 
-    const hash = await wallet.writeContract({ ...(request as object), gas: (gas * 12n) / 10n, type: "legacy" } as never);
+    let hash;
+    try {
+      hash = await sendContractTx(publicClient as never, wallet.account, { address: to, abi, functionName: fn, args: decoded, gas: (gas * 12n) / 10n }, console.log);
+    } catch (e) {
+      if (isRpcTimeout(e)) {
+        throw new ApiError(503, "RPC_BUSY", "The Aevum test network is slow to answer right now. Your action may still go through: check the circle in a minute before trying again.");
+      }
+      throw e;
+    }
     console.log(`relayed ${fn} on ${to}: ${hash} (relayer balance ${formatEther(balance)} tQDAY)`);
     return { hash, explorer: explorerTx(hash) };
   });

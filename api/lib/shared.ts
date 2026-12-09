@@ -2,7 +2,8 @@
 // Rails modelled on the Aevum Starter Kit's relayer (github.com/qday-io/aevum-starter-kit, MIT, PQA Labs).
 import { createPublicClient, createWalletClient, http, isAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { aevum, FACTORY, TUSD8 } from "../../scripts/lib/aevum";
+import { AGENT, ALL_FACTORIES, aevum, FACTORY, TUSD8, VERSION } from "../../scripts/lib/aevum";
+import { isRpcTimeout } from "../../scripts/lib/send";
 
 export type Req = { method?: string; body?: unknown; headers: Record<string, string | string[] | undefined> };
 export type Res = {
@@ -11,7 +12,7 @@ export type Res = {
   setHeader(name: string, value: string): void;
 };
 
-export { aevum, FACTORY, TUSD8 };
+export { AGENT, ALL_FACTORIES, aevum, FACTORY, TUSD8, VERSION };
 export const publicClient = createPublicClient({ chain: aevum, transport: http(undefined, { retryCount: 3 }) });
 
 // Anvil's well-known public test keys: refuse them on a real network.
@@ -72,12 +73,18 @@ export function limit(key: string, max: number, windowMs: number) {
   w.count += 1;
 }
 
+export const RPC_BUSY_MESSAGE = "The Aevum test network is slow to answer right now. Nothing was sent; please try again in a minute.";
+
 export function send(res: Res, run: () => Promise<unknown>) {
   res.setHeader("cache-control", "no-store");
   return run().then(
     (out) => res.status(200).json(out),
     (e: unknown) => {
       if (e instanceof ApiError) return res.status(e.status).json({ error: e.message, code: e.code });
+      if (isRpcTimeout(e)) {
+        console.error(`rpc busy: ${(e as Error).message?.split("\n")[0]}`);
+        return res.status(503).json({ error: RPC_BUSY_MESSAGE, code: "RPC_BUSY" });
+      }
       console.error(e);
       return res.status(500).json({ error: "Something went wrong on our side. Please try again.", code: "INTERNAL" });
     },

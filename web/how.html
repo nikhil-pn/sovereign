@@ -29,7 +29,7 @@
         <a href="/security">Security</a>
         <a href="/proof">Proof</a>
       </div>
-      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=live">Start saving</a>
+      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
       <button class="nav-menu" aria-label="Menu" aria-expanded="false" aria-controls="nav-sheet"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M4 8h16M4 16h16"/></svg></button>
     </nav>
     <div class="nav-sheet glass strong" id="nav-sheet" hidden>
@@ -37,7 +37,7 @@
       <a href="/live">Live</a>
       <a href="/security">Security</a>
       <a href="/proof">Proof</a>
-      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=live">Start saving</a>
+      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
     </div>
   </header>
   <main class="page">
@@ -54,27 +54,29 @@
     <section class="block" id="how">
         <ol class="steps" id="steps">
           <li data-step="pay"><span class="n">1</span><div><h3>Pay</h3><p>Every member signs a payment for exactly one share, for this round, into this circle. Only the contract holds it. A standing order can pay for you.</p></div></li>
-          <li data-step="bid"><span class="n">2</span><div><h3>Bid</h3><p>Members who paid and haven't won yet bid the discount they accept. The biggest discount wins, capped at 40% of the pot.</p></div></li>
-          <li data-step="close"><span class="n">3</span><div><h3>Close</h3><p>When bidding ends, anyone closes the auction. With no bids, the earliest member who hasn't won takes the pot. The winner's payee is fixed right here.</p></div></li>
+          <li data-step="bid"><span class="n">2</span><div><h3>Bid</h3><p>Members who paid every round so far and haven't won yet bid the discount they accept. The biggest discount wins, capped at 40% of the pot. Or let the bidding agent bid for you, up to your cap.</p></div></li>
+          <li data-step="close"><span class="n">3</span><div><h3>Close</h3><p>When bidding ends, anyone closes the auction. With no bids, the earliest member who paid every round and hasn't won takes the pot. The winner's payee is fixed right here.</p></div></li>
           <li data-step="approve"><span class="n">4</span><div><h3>Approve</h3><p>A quorum of members signs to approve the release. Each of them sees the payee's name and address first.</p></div></li>
-          <li data-step="release"><span class="n">5</span><div><h3>Release</h3><p>Anyone submits the release. The pot goes only to the locked payee, minus the discount (shared by every member as a dividend) and the winner's security.</p></div></li>
+          <li data-step="release"><span class="n">5</span><div><h3>Release</h3><p>Anyone submits the release. The pot goes only to the locked payee, minus the discount (shared as a dividend by every member who paid that round) and the winner's security.</p></div></li>
         </ol>
-        <p class="aside">Winners keep paying: part of their pot is held back as security against their later shares and paid back when the circle completes. If a round stalls, anyone can dissolve the circle and what's left goes back pro rata.</p>
+        <p class="aside">Winners keep paying: their later shares are held back from their pot as security and paid back when the circle completes. If a round stalls, anyone can dissolve the circle and what's left goes back pro rata.</p>
       </section>
     <section class="block">
         <ol class="steps">
           <li><span class="n">A</span><div><h3>Joining is a pledge</h3><p>You pay your first share when you join and name your payee. If the circle isn't full by its deadline, every pledge comes back in full. You can leave before it fills.</p></div></li>
           <li><span class="n">B</span><div><h3>Standing orders</h3><p>Let the circle collect your share: exactly one share a round, at most the rounds you choose, until a date you choose. Revoke it with one signature.</p></div></li>
-          <li><span class="n">C</span><div><h3>Members never pay gas</h3><p>Every move is an EIP-3009, EIP-712 or EIP-2612 signature. Our relayer submits it and pays the gas, and can't change the amount, round, payee or discount.</p></div></li>
+          <li><span class="n">C</span><div><h3>Skip a round, lose your turn</h3><p>Only members who paid every round can take a pot. Miss one and you can't win in that circle. You still get your refund if it dissolves, so a late payer can't take a pot the others paid for.</p></div></li>
+          <li><span class="n">D</span><div><h3>Let the agent bid for you</h3><p>Sign a mandate with a cap and an expiry. Sovereign's bidding agent outbids others for you, 1% of the pot at a time, and stops at your cap. It can only bid. It can never pay, approve, move money or change your payee. One signature stops it.</p></div></li>
+          <li><span class="n">E</span><div><h3>Members never pay gas</h3><p>Every move is an EIP-3009, EIP-712 or EIP-2612 signature. Our relayer submits it and pays the gas, and can't change the amount, round, payee or discount.</p></div></li>
         </ol>
       </section>
       <section class="cta-band glass sheen">
         <div><h2>Start your first savings circle</h2><p>Make a wallet or connect yours, choose the share and how often, and invite your friends. Every step runs on the QDay Aevum testnet, and you never need gas.</p></div>
-        <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=live">Start saving</a>
+        <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
       </section>
       <footer class="foot">
         <p>Sovereign · built for QDay's <i>Aevum Builder Challenge</i> by Nikhil and Hina · MIT license</p>
-        <p><a href="https://github.com/nikhil-pn/sovereign" target="_blank" rel="noopener">GitHub</a> · <a href="https://app.sovereign.exprmnts.fun/" target="_blank" rel="noopener">The app</a> · <a href="https://app.sovereign.exprmnts.fun/?mode=demo" target="_blank" rel="noopener">Try demo</a> · <a href="https://explorer-test.qday.info/address/0xc81C215C64A5145067f56DD461Cb058f05A7c898" target="_blank" rel="noopener">Factory on the explorer</a></p>
+        <p><a href="https://github.com/nikhil-pn/sovereign" target="_blank" rel="noopener">GitHub</a> · <a href="https://app.sovereign.exprmnts.fun/" target="_blank" rel="noopener">The app</a> · <a href="https://app.sovereign.exprmnts.fun/?mode=demo" target="_blank" rel="noopener">Try demo</a> · <a href="https://explorer-test.qday.info/address/0x578caD8b205a9d7C005A5b881146D7205fd172B6" target="_blank" rel="noopener">Factory on the explorer</a></p>
         <p class="fine">Testnet only. tUSD8 is QDay's test dollar and has no value.</p>
       </footer>
   </main>

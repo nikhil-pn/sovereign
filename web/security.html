@@ -28,7 +28,7 @@
         <a href="/security" aria-current="page">Security</a>
         <a href="/proof">Proof</a>
       </div>
-      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=live">Start saving</a>
+      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
       <button class="nav-menu" aria-label="Menu" aria-expanded="false" aria-controls="nav-sheet"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M4 8h16M4 16h16"/></svg></button>
     </nav>
     <div class="nav-sheet glass strong" id="nav-sheet" hidden>
@@ -36,7 +36,7 @@
       <a href="/live">Live</a>
       <a href="/security" aria-current="page">Security</a>
       <a href="/proof">Proof</a>
-      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=live">Start saving</a>
+      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
     </div>
   </header>
   <main class="page">
@@ -50,6 +50,8 @@
           <div class="who-row no"><span class="mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span><div><h3>The organiser</h3><p>Opens the circle and earns a fee capped at 5% of the pot, taken only from discounts. The contract has no owner, no admin, no upgrade and no withdraw function.</p></div></div>
           <div class="who-row no"><span class="mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span><div><h3>Our relayer</h3><p>It only submits members' signatures and pays the gas. Change the amount, round, payee or discount and the signature fails. It holds gas only, never anyone's money.</p></div></div>
           <div class="who-row no"><span class="mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span><div><h3>A thief with a member's key</h3><p>A payee change waits the circle's delay, every member sees the new name and address, and the member cancels it with one signature. A pot already closed keeps its payee.</p></div></div>
+          <div class="who-row no"><span class="mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span><div><h3>Sovereign's bidding agent</h3><p>It can only bid for a member who signed a mandate, up to that member's cap, until it expires. The circle checks all three on every bid. It can't pay, approve, move money, change a payee or leave, and one signature stops it.</p></div></div>
+          <div class="who-row no"><span class="mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span><div><h3>A member who skips a round</h3><p>Only members who paid every round can take a pot, so nobody can sit out, then win the money the others paid in. Each round's dividend goes only to that round's payers.</p></div></div>
           <div class="who-row yes"><span class="mark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg></span><div><h3>The winner's locked payee, after a quorum approves</h3><p>The payee is fixed when the auction closes. Approvers see its name and address, then anyone releases, and the pot can go nowhere else.</p></div></div>
         </div>
         <div class="thief">
@@ -63,6 +65,7 @@
           <div class="proof-row"><h3>Join</h3><p>EIP-3009 <code>ReceiveWithAuthorization</code> for exactly one share. Its nonce binds this circle, the member, the payee address and the payee name.</p><span class="soon">signature</span></div>
           <div class="proof-row"><h3>Pay a round</h3><p>EIP-3009 again. Its nonce binds this circle, the member and the round, so it can't be replayed.</p><span class="soon">signature</span></div>
           <div class="proof-row"><h3>Standing order</h3><p>EIP-712 <code>StandingOrder</code> plus an EIP-2612 permit for share × rounds, spendable only by this circle.</p><span class="soon">two signatures</span></div>
+          <div class="proof-row"><h3>Bid mandate</h3><p>EIP-712 <code>BidMandate</code>: the agent, a cap and an expiry. <code>RevokeBidMandate</code> stops it at once. Both relayed, so members stay gasless.</p><span class="soon">signature</span></div>
           <div class="proof-row"><h3>Bid, approve, payee, leave</h3><p>EIP-712 messages with a per-member nonce and a deadline under an hour away, so a leaked signature dies fast.</p><span class="soon">signature</span></div>
         </div>
       </section>
@@ -72,7 +75,7 @@
       </section>
       <footer class="foot">
         <p>Sovereign · built for QDay's <i>Aevum Builder Challenge</i> by Nikhil and Hina · MIT license</p>
-        <p><a href="https://github.com/nikhil-pn/sovereign" target="_blank" rel="noopener">GitHub</a> · <a href="https://app.sovereign.exprmnts.fun/" target="_blank" rel="noopener">The app</a> · <a href="https://app.sovereign.exprmnts.fun/?mode=demo" target="_blank" rel="noopener">Try demo</a> · <a href="https://explorer-test.qday.info/address/0xc81C215C64A5145067f56DD461Cb058f05A7c898" target="_blank" rel="noopener">Factory on the explorer</a></p>
+        <p><a href="https://github.com/nikhil-pn/sovereign" target="_blank" rel="noopener">GitHub</a> · <a href="https://app.sovereign.exprmnts.fun/" target="_blank" rel="noopener">The app</a> · <a href="https://app.sovereign.exprmnts.fun/?mode=demo" target="_blank" rel="noopener">Try demo</a> · <a href="https://explorer-test.qday.info/address/0x578caD8b205a9d7C005A5b881146D7205fd172B6" target="_blank" rel="noopener">Factory on the explorer</a></p>
         <p class="fine">Testnet only. tUSD8 is QDay's test dollar and has no value.</p>
       </footer>
   </main>

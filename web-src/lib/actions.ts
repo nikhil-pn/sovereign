@@ -161,7 +161,7 @@ const AGENT_BID = circleAbi.find((x) => x.type === "event" && x.name === "AgentB
 /** The agent's bids in this circle over the last ~1,000 blocks (Aevum caps eth_getLogs at 1,000 blocks). */
 export async function agentBids(c: Address): Promise<AgentBidLog[]> {
   const head = await pub.getBlockNumber();
-  const logs = (await pub.getLogs({ address: c, event: AGENT_BID as never, fromBlock: head > 999n ? head - 999n : 0n, toBlock: head })) as unknown as {
+  const logs = (await pub.getLogs({ address: c, event: AGENT_BID as never, fromBlock: head > 999n ? head - 999n : 0n, toBlock: "latest" })) as unknown as {
     args: { round: bigint; member: Address; agent: Address; discount: bigint };
     transactionHash: Hex;
   }[];
@@ -322,9 +322,11 @@ const signReceive = async (w: Wallet, to: Address, value: bigint, nonce: Hex) =>
   return { validAfter: 0n, validBefore, ...vrs(sig) };
 };
 
-/** Join with a pledge of exactly one share; the nonce binds the circle, the member, the payee address and name. */
+/** Join with a pledge of exactly one share; the nonce binds the circle, the member, the payee address and name, and
+ * (v2) how many times this member left the circle before, so leaving and rejoining works. */
 export async function signJoin(w: Wallet, circle: Address, share: bigint, payeeName: string, payout: Address): Promise<Call> {
-  const auth = await signReceive(w, circle, share, joinNonce(circle, w.address, payout, payeeName));
+  const left = await read<bigint>(circle, "leftCount", [w.address]).catch(() => 0n);
+  const auth = await signReceive(w, circle, share, joinNonce(circle, w.address, payout, payeeName, left));
   return { target: circle, fn: "joinWithAuthorization", args: [w.address, payeeName, payout, auth] };
 }
 

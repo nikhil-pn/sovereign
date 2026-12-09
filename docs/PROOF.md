@@ -1,18 +1,39 @@
 # Proof on QDay Aevum testnet (chain 44005)
 
-Everything below can be checked on the explorer. Contract sources are verified there.
+Everything below can be checked on the explorer. Contract sources are verified there. The raw records are in [`docs/proof/`](proof/).
 
-**63 transactions in total:** [one whole circle](#1-a-whole-circle-live-2026-11-22-2116-utc) (29) and
-[the safety paths](#2-the-safety-paths-live-2026-11-22-2119-utc) (34). The raw records are in [`docs/proof/`](proof/).
+**123 transactions are listed here, each linked to the explorer:**
 
-## Contracts
+| Section | Contracts | Circle | Transactions |
+|---|---|---|---|
+| [1. A whole circle](#1-a-whole-circle-live-2026-11-22-2116-utc), 22 Nov | v1 | Family Circle `0xa6E0…6831` | 29 |
+| [2. The safety paths](#2-the-safety-paths-live-2026-11-22-2119-utc), 22 Nov | v1 | three circles | 34 |
+| [3. A practice circle played in the app](#3-a-practice-circle-played-in-the-app-2026-12-01-1323-utc), 1 Dec | v1 | Practice · Mei `0xa5Cd…E631` | 27 |
+| [4. Bid mandates and the bidding agent](#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc), 9 Dec | **v2** | Agent proof `0x2C06…be05` | 33 |
 
-| What | Address |
-|---|---|
-| SovereignFactory (verified; opens circles as clones, gasless `createCircleWithSig`) | [0xc81C215C64A5145067f56DD461Cb058f05A7c898](https://explorer-test.qday.info/address/0xc81C215C64A5145067f56DD461Cb058f05A7c898) |
-| SovereignCircle implementation (verified) | [0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922](https://explorer-test.qday.info/address/0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922) |
-| tUSD8 (QDay's test stablecoin) | [0x456569838f1d43009A91ebA4263147Afd7233483](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
-| Deploy transactions | [implementation](https://explorer-test.qday.info/tx/0x6209a41d78c622304331520e06bb259c16d7db2379ef1a19cf9b60f77bbdaf44) · [factory](https://explorer-test.qday.info/tx/0x046cd5161240b79c31665208f304e228fbb3eba617a6479771081a452c884187) |
+In every one of them the members only signed: each member address still has nonce 0 and 0 tQDAY.
+Section 4 also lists 8 refusals proven by simulation (no transaction sent).
+
+v2 replaced v1 on 9 Dec 2026 (19:54 UTC). It fixes a high-severity bug found in review (a member could skip rounds and
+still win) and adds bid mandates. v1 and its circles stay on chain. See [SECURITY.md](SECURITY.md#review-log).
+The two factories also hold two practice circles not listed here (v1 "Practice · Judge", v2 "Practice · Siu Mei", both 9 Dec);
+`cast call <factory> "circles()(address[])"` lists every circle.
+
+## Addresses
+
+| What | v2 (current) | v1 (22 Nov, history) |
+|---|---|---|
+| SovereignFactory (verified) | [0x578caD8b205a9d7C005A5b881146D7205fd172B6](https://explorer-test.qday.info/address/0x578caD8b205a9d7C005A5b881146D7205fd172B6) | [0xc81C215C64A5145067f56DD461Cb058f05A7c898](https://explorer-test.qday.info/address/0xc81C215C64A5145067f56DD461Cb058f05A7c898) |
+| SovereignCircle implementation (verified) | [0x26D8c7630A20838a3f004EE892DFeA0051CEa209](https://explorer-test.qday.info/address/0x26D8c7630A20838a3f004EE892DFeA0051CEa209) | [0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922](https://explorer-test.qday.info/address/0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922) |
+| Deploy transactions | [implementation](https://explorer-test.qday.info/tx/0x8d3a2859776e74b0995dbe6ed0eeab0a9820d1d2ddf21cfb5044f5dc64bdef9e) · [factory](https://explorer-test.qday.info/tx/0x0b3a1bcae1eb03ea67aaf2896569e60bcbf8b4b465cfe3a6f67c18fddde52bfc) | [implementation](https://explorer-test.qday.info/tx/0x6209a41d78c622304331520e06bb259c16d7db2379ef1a19cf9b60f77bbdaf44) · [factory](https://explorer-test.qday.info/tx/0x046cd5161240b79c31665208f304e228fbb3eba617a6479771081a452c884187) |
+
+| Key or token | Address | What it holds and does |
+|---|---|---|
+| tUSD8 (QDay's test stablecoin) | [0x456569838f1d43009A91ebA4263147Afd7233483](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) | 6 decimals, EIP-3009 and EIP-2612 |
+| Relayer | [0x7acbff7b1691F869BFDc13266c729c69da27dDea](https://explorer-test.qday.info/address/0x7acbff7b1691F869BFDc13266c729c69da27dDea) | gas only; submits members' signatures through [`api/relay.ts`](../api/relay.ts) |
+| Secretary bot | [0x3a09d54eab3F2235Bc75f5F1F7C7593951d0533C](https://explorer-test.qday.info/address/0x3a09d54eab3F2235Bc75f5F1F7C7593951d0533C) | gas only; calls the functions anyone may call, and submits the two bot members' signatures in practice circles |
+| Bidding agent | [0x31497cF442d889078D0e79212254eb648643439f](https://explorer-test.qday.info/address/0x31497cF442d889078D0e79212254eb648643439f) | gas only; can only call `agentBid` for members whose mandate names it |
+| Ops (deployer) | [0x1b062F21511BA1807E9053A57b40c32fb4C31f8b](https://explorer-test.qday.info/address/0x1b062F21511BA1807E9053A57b40c32fb4C31f8b) | deployed both versions; funds the starter faucet; sent section 1 |
 
 Circles are EIP-1167 clones, so the explorer's transaction counter on the factory stays low: each circle has its own address and history.
 
@@ -146,3 +167,123 @@ No transaction: the relayer refused before sending anything.
 | Step | Transaction |
 |---|---|
 | POST /api/relay closeAuction while round 3 bidding is open → HTTP 400 WOULD_REVERT: "Bidding is still open for this round." (simulated, refused, no gas spent) | check |
+
+## 3. A practice circle played in the app (2026-12-01 13:23 UTC)
+
+Circle [`0xa5Cd6a3081bDF660B6E9D6208D8A4facbc97E631`](https://explorer-test.qday.info/address/0xa5Cd6a3081bDF660B6E9D6208D8A4facbc97E631) (v1):
+the app's demo mode, clicked through in headless Chrome. The player, Mei, made a test wallet in the browser, opened a
+practice circle, won round 1 with a signed bid and was paid out at the end. Ah Ming and Kitty are the two bot members the
+secretary plays. 3 members, 0.01 tUSD8 a round, two-minute bidding, 13:23 to 13:32 UTC.
+
+**27 transactions: the relayer sent 6 (Mei's signatures), the secretary sent 21** (the bot members' signatures and the
+steps anyone may call). Mei's address [`0x27b1…1D1A`](https://explorer-test.qday.info/address/0x27b1768172C2f3BC7cc3efCF5e7B76eEa8119D1A),
+Ah Ming's and Kitty's all still have nonce 0 and 0 tQDAY.
+
+| # | Time (UTC) | Round | Step | Sent by | Transaction |
+|---|---|---|---|---|---|
+| 1 | 13:23:43 | join | Mei opens "Practice · Mei" by signature (3 members, 0.01 tUSD8 a round) | relayer | [0x653a2459…](https://explorer-test.qday.info/tx/0x653a24595bca56cb990e5a9054fc2b6f45ea4fe92a2099b91cf251f601645303) |
+| 2 | 13:23:50 | join | Mei (the player) joins with a signed pledge | relayer | [0x98236b74…](https://explorer-test.qday.info/tx/0x98236b7469aaf33e6e702ed19bacb74ce04e89180ee1cad04961b05484e446ca) |
+| 3 | 13:24:00 | join | Ah Ming joins with a signed pledge | secretary | [0x9643c45c…](https://explorer-test.qday.info/tx/0x9643c45c6c0c961ff5ac51b2e5bd671cf9289e92c0b3d441cdde45ed84daac9e) |
+| 4 | 13:24:04 | join | Kitty joins with a signed pledge | secretary | [0x0d9aa4e0…](https://explorer-test.qday.info/tx/0x0d9aa4e09bacaaed4396d5746259ec0c9ed873efab7e49a2b38f20267ae3e29c) |
+| 5 | 13:25:37 | 1 | Mei (the player) bids a 0.0012 tUSD8 discount by signature | relayer | [0x17f2d0a7…](https://explorer-test.qday.info/tx/0x17f2d0a7d2b610ee4d2e30dd7b57191d7e0b72042b781410f25fc9a2f400576c) |
+| 6 | 13:26:14 | 1 | Auction closed | secretary | [0xcb98cf64…](https://explorer-test.qday.info/tx/0xcb98cf64fd1ad7dffca18f8116d3e3303d1da470f73b4dfb31285ffc9dea0d79) |
+| 7 | 13:26:30 | 1 | Ah Ming approves the release by signature | secretary | [0x00b77ed3…](https://explorer-test.qday.info/tx/0x00b77ed30c19bc77a260ec811ad7085470031f5edc88f97f0686ba259c3990e9) |
+| 8 | 13:26:35 | 1 | Kitty approves the release by signature | secretary | [0x533ed964…](https://explorer-test.qday.info/tx/0x533ed9648cd82c9006fdf9afd82230e441342ede349e968bd89c5d409cd03557) |
+| 9 | 13:26:40 | 1 | Pot released to Mei's locked payee | secretary | [0xe2a0b293…](https://explorer-test.qday.info/tx/0xe2a0b293a3c53a41a287c72ce7f5772fe7f9ea14900a3e3d0e65ea05ba24e0bd) |
+| 10 | 13:26:54 | 2 | Ah Ming pays by signature | secretary | [0xe6e80ed4…](https://explorer-test.qday.info/tx/0xe6e80ed44122a3c66677d74a258ad7ea5672ff212a13c1381fcf4dd4627d10f8) |
+| 11 | 13:26:59 | 2 | Kitty pays by signature | secretary | [0x36e271e7…](https://explorer-test.qday.info/tx/0x36e271e74ce550b1b122544066e8e469fe05ce753633d22ec4e831305e149b9b) |
+| 12 | 13:27:14 | 2 | Mei (the player) pays by signature | relayer | [0xbb4ef758…](https://explorer-test.qday.info/tx/0xbb4ef7585b9dc65eb8990f45d354b7cd2b08c748198f0103fb0c95c1be318a2a) |
+| 13 | 13:27:54 | 2 | Mei's round 1 dividend paid out early, to her payee | relayer | [0x076a3d07…](https://explorer-test.qday.info/tx/0x076a3d0732cb2e1eaf7f84664f96fd10f2fbe04160f427d80b548b23c1f506e3) |
+| 14 | 13:28:52 | 2 | Auction closed | secretary | [0xf779c28b…](https://explorer-test.qday.info/tx/0xf779c28b42480568bbf23b28dbd1ae984e28b437ae0c3199d9dc63e445ae24c4) |
+| 15 | 13:29:07 | 2 | Ah Ming approves the release by signature | secretary | [0xe69478f7…](https://explorer-test.qday.info/tx/0xe69478f7e143828f6a0689032dd6b1ff05db456053c3724dbcf8c598db07c490) |
+| 16 | 13:29:12 | 2 | Kitty approves the release by signature | secretary | [0xb3016343…](https://explorer-test.qday.info/tx/0xb301634310b8d85f45eab580722863387dcf169667f98c35de0059d55fae8494) |
+| 17 | 13:29:17 | 2 | Pot released to Ah Ming's locked payee | secretary | [0xf7a1b0aa…](https://explorer-test.qday.info/tx/0xf7a1b0aa8170e96ce39b90038861ab547bb00b418d76b61371d748bd3f30a838) |
+| 18 | 13:29:32 | 3 | Ah Ming pays by signature | secretary | [0x299a011b…](https://explorer-test.qday.info/tx/0x299a011b5596f771f8a75634072491119de3668f10e70de9ea6d2b9bab4af7ab) |
+| 19 | 13:29:39 | 3 | Kitty pays by signature | secretary | [0x186aad96…](https://explorer-test.qday.info/tx/0x186aad96793af689ba0c23463dc7b323ec2cba84ce6b836a925c21d43eed03f0) |
+| 20 | 13:29:50 | 3 | Mei (the player) pays by signature | relayer | [0xd445d133…](https://explorer-test.qday.info/tx/0xd445d13324e039041ad490a9e63a26124a5504a3576ab9bcd1fe5def19dccea8) |
+| 21 | 13:31:28 | 3 | Auction closed | secretary | [0x87413e00…](https://explorer-test.qday.info/tx/0x87413e00758d2dab7858272f9f74bdee95efc4b06bfa1931a7b491633c048e4a) |
+| 22 | 13:31:44 | 3 | Ah Ming approves the release by signature | secretary | [0xdc301c4d…](https://explorer-test.qday.info/tx/0xdc301c4d3dc98064232a034f2072c088323063caa4d222cab1f0c3b3ac18eda4) |
+| 23 | 13:31:49 | 3 | Kitty approves the release by signature | secretary | [0xb88bcbe5…](https://explorer-test.qday.info/tx/0xb88bcbe5bda74f2a5c1d3b1ed8cc43243e3191d626f9f709fc56524a428d01c6) |
+| 24 | 13:31:54 | 3 | Pot released to Kitty's locked payee | secretary | [0x9e3f2828…](https://explorer-test.qday.info/tx/0x9e3f2828bbdfc923b65f725eec4057e2c02cce67a6309b134d2e54cbea22b43d) |
+| 25 | 13:32:08 | payout | Pay out Mei's dividends and held security | secretary | [0xb8b001ab…](https://explorer-test.qday.info/tx/0xb8b001ab9856e47bb60c408d2c4c18b51a370c05b66c927d85c053aaa9dcdae3) |
+| 26 | 13:32:13 | payout | Pay out Ah Ming's dividends and held security | secretary | [0x50516ff8…](https://explorer-test.qday.info/tx/0x50516ff8fa4ef4775fe70de4acf42335a1f32e240a7b2bc50b7be587735d0131) |
+| 27 | 13:32:18 | payout | Pay out Kitty's dividends and held security | secretary | [0x2dc3307c…](https://explorer-test.qday.info/tx/0x2dc3307cf953e1bc32cacc2f2641225c31bb87a64d033f9ef88594be69d07891) |
+
+## 4. Bid mandates and the bidding agent, live on v2 (2026-12-09 20:10 UTC)
+
+Circle [`0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05`](https://explorer-test.qday.info/address/0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05),
+opened on the v2 factory by `npx tsx scripts/agent-proof.ts`. Raw record:
+[`docs/proof/agent-circle-2026-12-09.json`](proof/agent-circle-2026-12-09.json).
+3 members (Ah Ming, Kitty, Wing), 0.01 tUSD8 a round, 150-second rounds, payee delay 1 hour, discount cap 30%, fee 1%,
+security 100% of future dues. 20:10 to 20:19 UTC.
+
+**33 transactions: 26 by the relayer, 7 `agentBid` by the bidding agent, 0 by members.** The relayer was called through
+the same code as the app's `/api/relay`. Members only signed; each ends with nonce 0 and 0 tQDAY.
+
+What happens:
+- **Before round 1** Ah Ming signs a mandate for the agent with a cap of 0.0015 tUSD8, Kitty one with a cap of 0.003.
+- **Round 1:** the agent proxy-bids for both, one step (1% of the pot) over the best bid each time, until Ah Ming's cap is
+  reached. Kitty wins at a 0.0015 discount: Ah Ming's cap, past which the agent cannot bid for him.
+- **Round 2:** Kitty skips the round; her held security pays her share. Wing tries to bid before paying and is refused
+  (`NotEligible`). The agent bids for Ah Ming, then Ah Ming revokes his mandate with one signature and the agent is
+  refused at once (`NotAgent`). Ah Ming wins.
+- **Round 3:** nobody bids. Wing, the only member who paid every round and has not won, takes the pot.
+
+| # | Round | Step | Function | Sent by | Transaction |
+|---|---|---|---|---|---|
+| 1 | join | Ah Ming opens "Agent proof 2026-12-09" by signature (3 members, 0.01 tUSD8 a round, 150 s rounds) | `createCircleWithSig` | relayer | [0x1fae97ec…](https://explorer-test.qday.info/tx/0x1fae97ecd9a0bde81e1dbb57381cc8d360563186201e5d0e174b60f20192e51d) |
+| 2 | join | Ah Ming joins by signature (pledge = round 1 share) | `joinWithAuthorization` | relayer | [0x3fb2b32a…](https://explorer-test.qday.info/tx/0x3fb2b32a393030e488f371d0f9d58ddc487863d2ddc252e4268421b720da2de3) |
+| 3 | join | Kitty joins by signature (pledge = round 1 share) | `joinWithAuthorization` | relayer | [0x58bf6733…](https://explorer-test.qday.info/tx/0x58bf6733407d24810668d21643e3700d699ad5273094b7a57208568d2fde3978) |
+| 4 | join | Ah Ming gives the agent a mandate by signature: bid for me up to 0.0015 tUSD8 | `setBidMandateWithSig` | relayer | [0xa41ae1cd…](https://explorer-test.qday.info/tx/0xa41ae1cdfd0871317b5ad4794a241df1834c32ed5a724d6d9a054a7859f7e8e8) |
+| 5 | join | Kitty gives the agent a mandate by signature: bid for me up to 0.003 tUSD8 | `setBidMandateWithSig` | relayer | [0xe5fdefdf…](https://explorer-test.qday.info/tx/0xe5fdefdf307eb4f8c134c0aff5d41f6f210deda709c0bb340971d6d57392b27e) |
+| 6 | join | Wing joins by signature (pledge = round 1 share) | `joinWithAuthorization` | relayer | [0xcf4a51b5…](https://explorer-test.qday.info/tx/0xcf4a51b5b2b92219682f2a194efcb5aacaa5e9e9afdfe0602aa63e58f6b5e444) |
+| 7 | 1 | Agent bids 0 tUSD8 for Ah Ming (cap 0.0015 tUSD8) | `agentBid` | agent | [0x0bec2a9d…](https://explorer-test.qday.info/tx/0x0bec2a9dce413472792d6dbf0c26d4f24c35372477c04fb9cf5db7864825df67) |
+| 8 | 1 | Agent bids 0.0003 tUSD8 for Kitty (cap 0.003 tUSD8) | `agentBid` | agent | [0xd918a3d0…](https://explorer-test.qday.info/tx/0xd918a3d06d01eb000655a0a93e5bd60a772dd1a0c9c29d07ff6a591057448751) |
+| 9 | 1 | Agent bids 0.0006 tUSD8 for Ah Ming (cap 0.0015 tUSD8) | `agentBid` | agent | [0x7131f0e6…](https://explorer-test.qday.info/tx/0x7131f0e6ab80a23c73dbc1c28fcd8008849bf07fbe8442e3e759cd575b03e298) |
+| 10 | 1 | Agent bids 0.0009 tUSD8 for Kitty (cap 0.003 tUSD8) | `agentBid` | agent | [0xf3c2f9a5…](https://explorer-test.qday.info/tx/0xf3c2f9a542ed32885b88a1e44c25b12bd6f352a9675f8011bdc7ac923f35e795) |
+| 11 | 1 | Agent bids 0.0012 tUSD8 for Ah Ming (cap 0.0015 tUSD8) | `agentBid` | agent | [0x295f74b9…](https://explorer-test.qday.info/tx/0x295f74b934ba935cf5659eb6175ad7b0c3741a9b799309bbb489b403c8fb28be) |
+| 12 | 1 | Agent bids 0.0015 tUSD8 for Kitty (cap 0.003 tUSD8) | `agentBid` | agent | [0xbba5fb78…](https://explorer-test.qday.info/tx/0xbba5fb7828405c0b612dbd4a97a4421f07f4c1f75d05bdef09bac8df925a1f15) |
+| 13 | 1 | Close round 1 (anyone may; the rules pick the winner) | `closeAuction` | relayer | [0x8c0e61fe…](https://explorer-test.qday.info/tx/0x8c0e61fedb66107bd398e619f690d2a5b9ef9908cf9fb4c3c69b2266510de4c7) |
+| 14 | 1 | Ah Ming approves the round 1 release by signature | `approveReleaseWithSig` | relayer | [0x44646465…](https://explorer-test.qday.info/tx/0x44646465c9531b0bc35b74835dfcd2d3c9a54289aac98d5e6a3d78c095052654) |
+| 15 | 1 | Wing approves the round 1 release by signature | `approveReleaseWithSig` | relayer | [0xe4739acf…](https://explorer-test.qday.info/tx/0xe4739acff6f204d8cd2e2d8d3911c3bc9b8685e84e0cf8034f256c4171238e0a) |
+| 16 | 1 | Release round 1 to Kitty's locked payee | `release` | relayer | [0x324be3f6…](https://explorer-test.qday.info/tx/0x324be3f6ecab7f6541bb271e66435f0b5e97666acbffd6fa327110acae1915b4) |
+| 17 | 2 | Ah Ming pays round 2 by signature | `payWithAuthorization` | relayer | [0xeb24b4fa…](https://explorer-test.qday.info/tx/0xeb24b4fa42e967b36d9e1110b4add7f82bdeebffc8ea273155705fe1f28a271d) |
+| 18 | 2 | Wing pays round 2 by signature | `payWithAuthorization` | relayer | [0x079e2a03…](https://explorer-test.qday.info/tx/0x079e2a039ce2c2bc710c4b9dc973ee965e13a107f471236a9ff645d274d75ea2) |
+| 19 | 2 | Agent bids 0 tUSD8 for Ah Ming (cap 0.0015 tUSD8) | `agentBid` | agent | [0x9cda2512…](https://explorer-test.qday.info/tx/0x9cda2512a51e049fcae0f352c1051adff1e8824bb40a488695ba6fc320297d27) |
+| 20 | 2 | Ah Ming revokes his mandate by signature | `revokeBidMandateWithSig` | relayer | [0x837384ac…](https://explorer-test.qday.info/tx/0x837384acc69f70cb5e6f4ba805671034c9d14e80bbd89c47bd29c8033b5deef5) |
+| 21 | 2 | Close round 2 (anyone may; the rules pick the winner) | `closeAuction` | relayer | [0x2a31d942…](https://explorer-test.qday.info/tx/0x2a31d9428913bddcb2ff0ca92f44ed39990159589b75f4305402b459de2cb491) |
+| 22 | 2 | Ah Ming approves the round 2 release by signature | `approveReleaseWithSig` | relayer | [0x98a1a02a…](https://explorer-test.qday.info/tx/0x98a1a02a27b32fb7f878e50658c8bf71817221e9d5bd4b1c4ea0f27df5b6f0a3) |
+| 23 | 2 | Wing approves the round 2 release by signature | `approveReleaseWithSig` | relayer | [0xabc07506…](https://explorer-test.qday.info/tx/0xabc075060563702de8dca8cc7a1423c9a42070529e6aa9642cbb597d53d535ee) |
+| 24 | 2 | Release round 2 to Ah Ming's locked payee | `release` | relayer | [0xee67e2c3…](https://explorer-test.qday.info/tx/0xee67e2c319d40dc745c41302040f244101c098913cdc33c6f1890084d002efd3) |
+| 25 | 3 | Ah Ming pays round 3 by signature | `payWithAuthorization` | relayer | [0x9f14a486…](https://explorer-test.qday.info/tx/0x9f14a48622e3f6f32cf756f3748cf9866fe2b78439987154cc59b74cf970a6d9) |
+| 26 | 3 | Wing pays round 3 by signature | `payWithAuthorization` | relayer | [0x1c4cd6c5…](https://explorer-test.qday.info/tx/0x1c4cd6c54198118a5fbeea463aab5990c516a9742a19a77f1cf01faab525b850) |
+| 27 | 3 | Close round 3 (anyone may; the rules pick the winner) | `closeAuction` | relayer | [0x67c4479a…](https://explorer-test.qday.info/tx/0x67c4479a5f6dea8fc30255e51adeddac33fa5705f6cca71731df2a69d3275aa2) |
+| 28 | 3 | Ah Ming approves the round 3 release by signature | `approveReleaseWithSig` | relayer | [0x3778b281…](https://explorer-test.qday.info/tx/0x3778b28143f36e87d6613f012f89c899890db43b054a1aaabd6c86c09c48569c) |
+| 29 | 3 | Wing approves the round 3 release by signature | `approveReleaseWithSig` | relayer | [0x788566a2…](https://explorer-test.qday.info/tx/0x788566a23d6d93dc2bd657f6acdfde3663df2f6ad62c6860664c5eaa04db2d84) |
+| 30 | 3 | Release round 3 to Wing's locked payee | `release` | relayer | [0xa53f9c44…](https://explorer-test.qday.info/tx/0xa53f9c4403e1a042de6897c9975010f727cec3047b7bd20534d550a53bfd6925) |
+| 31 | payout | Pay out Ah Ming's dividends and security (0.0104 tUSD8) to their payee | `withdrawFor` | relayer | [0x84bb86cd…](https://explorer-test.qday.info/tx/0x84bb86cd209a9ecb6321e64efc483a472116b6fb09b1641a5911bcfaf78152b9) |
+| 32 | payout | Pay out Kitty's dividends and security (0.0004 tUSD8) to their payee | `withdrawFor` | relayer | [0xa6f095d2…](https://explorer-test.qday.info/tx/0xa6f095d232cf5f839f3b0c296f4f34d63a4ef9f05b0c04c59f06097a1908fa8f) |
+| 33 | payout | Pay out Wing's dividends and security (0.0004 tUSD8) to their payee | `withdrawFor` | relayer | [0x79a793fe…](https://explorer-test.qday.info/tx/0x79a793feb3489a96a80ed6d6c47f44ac5e62dba77a4edd90a5b6a758a5260af3) |
+
+### Refused, proven by simulation (no transaction sent)
+
+Each was run with `eth_call` from the named caller; the contract's revert reason is recorded in the JSON.
+
+| Round | What was tried | Function, caller | Refused with |
+|---|---|---|---|
+| join | A relayer raises Ah Ming's signed cap from 0.0015 to 0.009 (tampered mandate) | `setBidMandateWithSig`, relayer | `BadSignature` |
+| join | Ah Ming's mandate submitted for Kitty (signature of another member) | `setBidMandateWithSig`, relayer | `BadSignature` |
+| 1 | The relayer (not the named agent) tries to bid for Kitty | `agentBid`, relayer | `NotAgent` |
+| 1 | The agent tries 0.0018 tUSD8 for Ah Ming, over his cap | `agentBid`, agent | `OverMandate` |
+| 2 | Wing bids before paying round 2 (has not paid every round) | `bidWithSig`, relayer | `NotEligible` |
+| 2 | Kitty (won round 1) bids again | `bidWithSig`, relayer | `NotEligible` |
+| 2 | The agent bids for Kitty (mandate still active, but she cannot win again) | `agentBid`, agent | `NotEligible` |
+| 2 | The agent bids for Ah Ming after he revoked | `agentBid`, agent | `NotAgent` |
+
+| Member | Change | Why |
+|---|---|---|
+| Ah Ming | +0.0007 tUSD8 | the 0.0003 organiser fee (he opened the circle) and a 0.0004 dividend |
+| Kitty | −0.0011 tUSD8 | took the first pot early for a 0.0015 discount, got a 0.0004 dividend back |
+| Wing | +0.0004 tUSD8 | a 0.0004 dividend |
+
+The changes add up to zero. Gas spent: relayer 0.004053741 tQDAY, agent 0.000496153 tQDAY, members 0.

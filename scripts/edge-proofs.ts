@@ -45,7 +45,7 @@ async function send(section: string, step: string, address: Address, abi: unknow
 
 async function open(section: string, name: string, size: number, roundLength: number, graceLength: number, joinWindow = 3600) {
   const rc = await send(section, `Open "${name}" (${size} members, ${fmt(SHARE)} a round)`, FACTORY, factoryAbi, "createCircle", [
-    { token: TUSD8, share: SHARE, size, joinWindow, roundLength, graceLength, payeeDelay: 120, maxDiscountBps: 3000, feeBps: 100, quorumBps: 6000, securityBps: 5000, name },
+    { token: TUSD8, share: SHARE, size, joinWindow, roundLength, graceLength, payeeDelay: 3600, maxDiscountBps: 3000, feeBps: 100, quorumBps: 6000, securityBps: 10000, name },
   ]);
   const ev = rc.logs.map((l) => { try { return decodeEventLog({ abi: factoryAbi, data: l.data, topics: l.topics }); } catch { return null; } }).find((e) => e?.eventName === "CircleCreated");
   const c = (ev!.args as { circle: Address }).circle;

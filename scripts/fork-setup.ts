@@ -20,7 +20,7 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(rpc)) {
   process.exit(1);
 }
 
-const NAMES = ["ops", "relayer", "secretary", "ahming", "kitty", "wing", "siumei"];
+const NAMES = ["ops", "relayer", "secretary", "agent", "ahming", "kitty", "wing", "siumei"];
 const TUSD8_FOR: Record<string, string> = { ops: "5", ahming: "2", kitty: "2", wing: "2", siumei: "2" };
 
 const path = keysPath();
@@ -49,7 +49,10 @@ const anvil = (method: string, params: unknown[]) => publicClient.request({ meth
 async function main() {
   if ((await publicClient.getChainId()) !== aevum.id) throw new Error("This RPC is not a fork of Aevum (chain 44005).");
 
-  for (const n of NAMES) await anvil("anvil_setBalance", [keys[n].address, toHex(parseEther("10"))]);
+  for (const n of NAMES) {
+    if (!keys[n]) throw new Error(`${path} has no "${n}" key; delete it to get a fresh set, or add one`);
+    await anvil("anvil_setBalance", [keys[n].address, toHex(parseEther("10"))]);
+  }
   console.log("gas: 10 tQDAY for each key");
 
   const minter = (await publicClient.readContract({ address: TUSD8, abi: tokenAbi, functionName: "masterMinter" })) as Address;
@@ -72,7 +75,8 @@ async function main() {
   const pick = (n: string) => `$(node -p 'require("${resolve(path)}").${n}.privateKey')`;
   console.log(`\nReady. For the relayer and the faucet (scripts/serve-app.ts), on this fork:
   export RELAYER_PRIVATE_KEY=${pick("relayer")}   # gas only
-  export FAUCET_PRIVATE_KEY=${pick("ops")}        # holds the tUSD8 the faucet hands out`);
+  export FAUCET_PRIVATE_KEY=${pick("ops")}        # holds the tUSD8 the faucet hands out
+  export SOVEREIGN_AGENT=${keys.agent.address}   # the bidding agent members name in mandates (the bot holds its key)`);
 }
 
 main().catch((e) => {

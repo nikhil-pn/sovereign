@@ -1,5 +1,5 @@
 // Plays a visitor who opens a practice circle and joins it, then leaves everything else to the secretary bot.
-//   npx tsx scripts/practice-visitor.ts [roundSeconds]     (uses the "siumei" demo key as the visitor)
+//   npx tsx scripts/practice-visitor.ts [roundSeconds, default 60]     (uses the "siumei" demo key as the visitor)
 import { loadKeys } from "./lib/keys";
 import { type Address, type Hex, decodeEventLog } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -10,7 +10,7 @@ import { joinNonce, nowSec, receiveTypes, tusd8Domain, vrs } from "./lib/sign";
 const keys = loadKeys();
 const visitor = privateKeyToAccount(keys.siumei.privateKey as Hex);
 const relayer = walletFor(keys.relayer.privateKey as Hex);
-const roundLength = Number(process.argv[2] ?? 120);
+const roundLength = Number(process.argv[2] ?? 60); // practice rounds: 60 s is the contract minimum
 const openTypes = { OpenCircle: [
   { name: "organiser", type: "address" }, { name: "share", type: "uint256" }, { name: "size", type: "uint8" },
   { name: "joinWindow", type: "uint32" }, { name: "roundLength", type: "uint32" }, { name: "graceLength", type: "uint32" },
@@ -18,7 +18,7 @@ const openTypes = { OpenCircle: [
   { name: "quorumBps", type: "uint16" }, { name: "securityBps", type: "uint16" }, { name: "name", type: "string" },
   { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" } ] } as const;
 
-const params = { token: TUSD8, share: 10000n, size: 3, joinWindow: 3600, roundLength, graceLength: 900, payeeDelay: 300, maxDiscountBps: 3000, feeBps: 100, quorumBps: 6000, securityBps: 5000, name: "Practice · Siu Mei" };
+const params = { token: TUSD8, share: 10000n, size: 3, joinWindow: 3600, roundLength, graceLength: 900, payeeDelay: 3600, maxDiscountBps: 3000, feeBps: 100, quorumBps: 6000, securityBps: 10000, name: "Practice · Siu Mei" };
 const deadline = nowSec() + 1800n;
 const nonce = await publicClient.readContract({ address: FACTORY, abi: factoryAbi, functionName: "nonces", args: [visitor.address] });
 const sig = await visitor.signTypedData({ domain: { name: "Sovereign Factory", version: "1", chainId: 44005, verifyingContract: FACTORY }, types: openTypes, primaryType: "OpenCircle", message: { organiser: visitor.address, ...params, nonce, deadline } as never });

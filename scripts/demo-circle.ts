@@ -69,11 +69,11 @@ async function main() {
           joinWindow: 86400,
           roundLength: ROUND,
           graceLength: 3600,
-          payeeDelay: 120,
+          payeeDelay: 3600,
           maxDiscountBps: 3000,
           feeBps: 100,
           quorumBps: 6000,
-          securityBps: 5000,
+          securityBps: 10000,
           name: "Family Circle",
         },
       ],
@@ -87,7 +87,7 @@ async function main() {
 
   // sanity: our off-chain nonces equal the contract's
   const n0 = await read<Hex>(circle, "joinNonce", [people[0].acct.address, people[0].acct.address, people[0].name]);
-  if (n0 !== joinNonce(circle, people[0].acct.address, people[0].acct.address, people[0].name)) throw new Error("joinNonce mismatch");
+  if (n0 !== joinNonce(circle, people[0].acct.address, people[0].acct.address, people[0].name, 0n)) throw new Error("joinNonce mismatch");
 
   // 2. three gasless joins: each member signs an EIP-3009 pledge bound to this circle, their payee and name
   for (const p of people) {
@@ -185,7 +185,7 @@ async function main() {
         domain: circleDomain(circle), types: actionTypes, primaryType: "ChangePayee",
         message: { member: p.acct.address, payout: thief, name: "Ah Ming", nonce, deadline },
       });
-      await send("Payee lock: a change of Ah Ming's payout address is requested (waits 120 s, visible to all)", () =>
+      await send("Payee lock: a change of Ah Ming's payout address is requested (waits 1 hour, visible to all)", () =>
         relay("requestPayeeChangeWithSig", [p.acct.address, thief, "Ah Ming", deadline, sig], circle),
       );
       deadline = nowSec() + 3600n;

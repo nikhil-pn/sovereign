@@ -17,6 +17,12 @@ export const TUSD8 = deployment.token as Address;
 /** The factory in deployments/aevum.json, or SOVEREIGN_FACTORY (a copy you deployed yourself, e.g. on a local fork). */
 export const FACTORY = (process.env.SOVEREIGN_FACTORY || deployment.factory) as Address;
 export const DEPLOY_BLOCK = BigInt(deployment.deployBlock);
+/** Earlier factories (v1). Their circles stay on chain and are still tended; new circles open on FACTORY only. */
+export const PREVIOUS_FACTORIES = (deployment.previous ?? []).map((p) => p.factory as Address);
+export const ALL_FACTORIES = [FACTORY, ...PREVIOUS_FACTORIES.filter((f) => f.toLowerCase() !== FACTORY.toLowerCase())];
+/** Sovereign's bidding agent: the address members name in a BidMandate (gas only; it can only call agentBid). */
+export const AGENT = (process.env.SOVEREIGN_AGENT || deployment.agent) as Address;
+export const VERSION = deployment.version as string;
 export const explorerTx = (h: Hex) => `${aevum.blockExplorers.default.url}/tx/${h}`;
 export const explorerAddr = (a: Address) => `${aevum.blockExplorers.default.url}/address/${a}`;
 

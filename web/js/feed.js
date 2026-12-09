@@ -93,14 +93,21 @@ function describe(name, log, names, quorum) {
       const disc = w(d, 1);
       return [ICON.gavel, "", `Auction closed: ${winner} ${winner === "You" ? "win" : "wins"} the ${usd(w(d, 2))} pot`, `${disc > 0n ? `${usd(disc)} discount` : "no bids, the earliest eligible member"} · payee locked · ${rd(topicNum(t[1]))}`];
     }
-    case "Approved": return [ICON.ok, "", `${who(topicAddr(t[2]))} approved the release`, `${Number(w(d, 0))} of ${quorum} needed · ${rd(topicNum(t[1]))}`];
+    case "Approved": {
+      const n = Number(w(d, 0));
+      return [ICON.ok, "", `${who(topicAddr(t[2]))} approved the release`, `${n >= quorum ? "quorum reached" : `${n} of ${quorum} needed`} · ${rd(topicNum(t[1]))}`];
+    }
     case "Released": {
       const shared = w(d, 2) - w(d, 3);
       const held = w(d, 4);
       const parts = [shared > 0n ? `${usd(shared)} shared with payers` : "", held > 0n ? `${usd(held)} held as security` : ""].filter(Boolean);
       return [ICON.out, "release", `${usd(w(d, 1))} paid to ${poss(topicAddr(t[2]))} locked payee`, `${parts.length ? `${parts.join(", ")} · ` : ""}${rd(topicNum(t[1]))}`];
     }
-    case "AgentBid": return [ICON.bid, "", `Agent bid for ${who(topicAddr(t[2])) === "You" ? "you" : who(topicAddr(t[2]))}: ${usd(w(d, 0))}`, `inside the member's signed cap · ${rd(topicNum(t[1]))}`];
+    case "AgentBid": {
+      const m = who(topicAddr(t[2])) === "You" ? "you" : who(topicAddr(t[2]));
+      const v = w(d, 0);
+      return [ICON.bid, "", v > 0n ? `Agent bid for ${m}: ${usd(v)}` : `Agent opened the bidding for ${m} at no discount`, `inside the member's signed cap · ${rd(topicNum(t[1]))}`];
+    }
     case "MandateSet": return [ICON.bid, "", `${who(topicAddr(t[1]))} let the agent bid for ${who(topicAddr(t[1])) === "You" ? "you" : "them"}`, `up to ${usd(w(d, 0))}, until ${time(Number(w(d, 1)))} · it can only bid · ${circle}`];
     case "MandateRevoked": return [ICON.stop, "", `${who(topicAddr(t[1]))} stopped the bidding agent`, circle];
     case "Joined": return [ICON.plus, "", `${who(topicAddr(t[1]))} joined with a pledge`, `payee ${dataString(d, 2)} · ${circle}`];

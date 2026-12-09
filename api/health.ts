@@ -1,7 +1,7 @@
 // GET /api/health — is the relayer set up and funded? (no secrets returned)
 import { formatEther, formatUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { FACTORY, TUSD8, publicClient, send, type Req, type Res } from "./lib/shared";
+import { AGENT, ALL_FACTORIES, FACTORY, TUSD8, VERSION, publicClient, send, type Req, type Res } from "./lib/shared";
 
 const erc20 = [{ type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "a", type: "address" }], outputs: [{ type: "uint256" }] }] as const;
 const addr = (name: string) => {
@@ -15,8 +15,12 @@ export default async function handler(_req: Req, res: Res) {
     const faucet = addr("FAUCET_PRIVATE_KEY");
     return {
       ok: Boolean(relayer && faucet),
+      version: VERSION,
       block: (await publicClient.getBlockNumber()).toString(),
       factory: FACTORY,
+      previousFactories: ALL_FACTORIES.filter((f) => f !== FACTORY),
+      agent: AGENT,
+      agentGas: formatEther(await publicClient.getBalance({ address: AGENT })),
       relayer,
       relayerGas: relayer ? formatEther(await publicClient.getBalance({ address: relayer })) : null,
       faucet,

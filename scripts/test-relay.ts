@@ -6,7 +6,7 @@ import { keccak256, toBytes, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import relay from "../api/relay";
 import faucet from "../api/faucet";
-import { FACTORY, publicClient } from "./lib/aevum";
+import { AGENT, FACTORY, publicClient } from "./lib/aevum";
 import { factoryAbi, circleAbi } from "./lib/abi";
 import { actionTypes, joinNonce, nowSec, receiveTypes, tusd8Domain, circleDomain, vrs } from "./lib/sign";
 
@@ -33,7 +33,7 @@ const openTypes = { OpenCircle: [
   { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" } ] } as const;
 
 async function main() {
-  const params = { token: "0x456569838f1d43009A91ebA4263147Afd7233483" as Address, share: 10000n, size: 3, joinWindow: 3600, roundLength: 120, graceLength: 900, payeeDelay: 300, maxDiscountBps: 3000, feeBps: 100, quorumBps: 6000, securityBps: 5000, name: "Practice · Relay test" };
+  const params = { token: "0x456569838f1d43009A91ebA4263147Afd7233483" as Address, share: 10000n, size: 3, joinWindow: 3600, roundLength: 120, graceLength: 900, payeeDelay: 3600, maxDiscountBps: 3000, feeBps: 100, quorumBps: 6000, securityBps: 10000, name: "Practice · Relay test" };
   const deadline = nowSec() + 1800n;
   const nonce = await publicClient.readContract({ address: FACTORY, abi: factoryAbi, functionName: "nonces", args: [org.address] });
   const sig = await org.signTypedData({ domain: { name: "Sovereign Factory", version: "1", chainId: 44005, verifyingContract: FACTORY }, types: openTypes, primaryType: "OpenCircle",
@@ -59,11 +59,46 @@ async function main() {
   await publicClient.waitForTransactionReceipt({ hash: r.out.hash });
   ok(await publicClient.readContract({ address: circle, abi: circleAbi, functionName: "isMember", args: [kitty.address] }), "Kitty is a member");
 
+  // v2 bid mandates, gasless both ways
+  const mandate = async (terms: { agent: Address; maxDiscount: bigint; expiresAt: bigint }, signed = terms, deadline = nowSec() + 1800n) => {
+    const nonce = await publicClient.readContract({ address: circle, abi: circleAbi, functionName: "nonces", args: [kitty.address] });
+    const sig = await kitty.signTypedData({ domain: circleDomain(circle), types: actionTypes, primaryType: "BidMandate", message: { member: kitty.address, ...signed, nonce, deadline } });
+    return call(relay, { target: circle, fn: "setBidMandateWithSig", args: [kitty.address, terms, deadline, sig] }, "2.2.2.2");
+  };
+  const terms = { agent: AGENT, maxDiscount: 3000n, expiresAt: nowSec() + 7200n };
+  r = await mandate({ ...terms, maxDiscount: 9000n }, terms);
+  ok(r.status === 400 && r.out.code === "WOULD_REVERT" && /signature does not match/.test(r.out.error), `tampered mandate (cap raised after signing) refused: "${r.out.error}"`);
+  r = await mandate({ ...terms, maxDiscount: 9001n });
+  ok(r.status === 400 && r.out.code === "WOULD_REVERT" && /agent cannot be set/.test(r.out.error), `mandate above the circle's limit refused: "${r.out.error}"`);
+  r = await mandate(terms, terms, nowSec() + 86400n);
+  ok(r.status === 400 && r.out.code === "WINDOW_TOO_LONG", "mandate signature valid for a day refused");
+  r = await mandate(terms);
+  ok(r.status === 200, `gasless mandate relayed (${r.out?.hash ?? JSON.stringify(r.out)})`);
+  await publicClient.waitForTransactionReceipt({ hash: r.out.hash });
+  let md = await publicClient.readContract({ address: circle, abi: circleAbi, functionName: "mandateOf", args: [kitty.address] });
+  ok(md.active && md.agent === AGENT && md.maxDiscount === 3000n, "mandateOf: active, our agent, cap 0.003 tUSD8");
+  {
+    const deadline = nowSec() + 1800n;
+    const nonce = await publicClient.readContract({ address: circle, abi: circleAbi, functionName: "nonces", args: [kitty.address] });
+    const sig = await kitty.signTypedData({ domain: circleDomain(circle), types: actionTypes, primaryType: "RevokeBidMandate", message: { member: kitty.address, nonce, deadline } });
+    r = await call(relay, { target: circle, fn: "revokeBidMandateWithSig", args: [kitty.address, deadline, sig] }, "2.2.2.2");
+    ok(r.status === 200, "gasless mandate revoke relayed");
+    await publicClient.waitForTransactionReceipt({ hash: r.out.hash });
+    md = await publicClient.readContract({ address: circle, abi: circleAbi, functionName: "mandateOf", args: [kitty.address] });
+    ok(!md.active, "mandate is inactive after the revoke");
+    r = await call(relay, { target: circle, fn: "revokeBidMandateWithSig", args: [kitty.address, deadline, sig] }, "2.2.2.2");
+    ok(r.status === 400 && r.out.code === "WOULD_REVERT", "replayed revoke refused (nonce used)");
+  }
+  r = await call(relay, { target: circle, fn: "agentBid", args: [kitty.address, "0"] });
+  ok(r.status === 400 && r.out.code === "NOT_ALLOWED", "agentBid is not relayed (only the named agent may send it)");
+
   // rails
   r = await call(relay, { target: circle, fn: "joinWithAuthorization", args: [kitty.address, "Kitty", kitty.address, { validAfter: 0n, validBefore: vb, ...vrs(js) }] });
   ok(r.status === 400 && r.out.error === "You are already in this circle.", `friendly error: "${r.out.error}"`);
   r = await call(relay, { target: "0x456569838f1d43009A91ebA4263147Afd7233483", fn: "closeAuction", args: [] });
   ok(r.status === 400 && r.out.code === "NOT_ALLOWED", "non-circle target refused");
+  r = await call(relay, { target: "0xa6E05d1b8464ac07A701a4AE899E26D68B6F6831", fn: "closeAuction", args: [] }, "3.3.3.3");
+  ok(r.status === 400 && r.out.code === "WOULD_REVERT", "a v1 circle (previous factory) is still accepted; its rules then decide");
   r = await call(relay, { target: circle, fn: "initialize", args: [] });
   ok(r.status === 400 && r.out.code === "NOT_ALLOWED", "function outside the allow-list refused");
   const far = nowSec() + 86400n;

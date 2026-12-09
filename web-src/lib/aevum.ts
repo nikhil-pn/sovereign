@@ -12,9 +12,11 @@ export const NET = {
   explorer: aevum.blockExplorers.default.url,
   /** The current factory (gasless open). New circles open here. */
   factory: FACTORY,
-  /** A second factory to accept invite links from, if deployments/aevum.json names one (factoryV1); today it is the same factory. */
-  factoryV1: ((deployment as { factoryV1?: { address: string } }).factoryV1?.address ?? deployment.factory) as Address,
+  /** The v1 factory (deployments/aevum.json `previous`). Its circles still open read-only from an invite link. */
+  factoryV1: ((deployment as { previous?: { factory: string }[] }).previous?.[0]?.factory ?? deployment.factory) as Address,
   implementation: deployment.implementation as Address,
+  /** Sovereign's bidding agent: the address a member names in a bid mandate. It can only call agentBid. */
+  agent: (deployment as { agent?: string }).agent as Address,
   token: TUSD8,
   decimals: 6,
 } as const;

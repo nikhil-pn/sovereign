@@ -41,6 +41,7 @@ export interface CircleInfo {
   size: number;
   roundLength: number;
   payeeDelay: number;
+  graceLength: number;
   joinBy: number;
   maxDiscountBps: number;
   maxDiscount: bigint;
@@ -51,7 +52,7 @@ export interface CircleInfo {
   phase: number;
 }
 
-const FIELDS = ["name", "share", "size", "roundLength", "payeeDelay", "joinBy", "maxDiscountBps", "maxDiscount", "feeBps", "quorumBps", "organiser", "memberCount", "phase"] as const;
+const FIELDS = ["name", "share", "size", "roundLength", "payeeDelay", "graceLength", "joinBy", "maxDiscountBps", "maxDiscount", "feeBps", "quorumBps", "organiser", "memberCount", "phase"] as const;
 
 export async function circleInfo(c: Address): Promise<CircleInfo> {
   const r = await pub.multicall({ contracts: FIELDS.map((f) => ({ address: c, abi: circleAbi as Abi, functionName: f })), allowFailure: false });
@@ -63,6 +64,7 @@ export async function circleInfo(c: Address): Promise<CircleInfo> {
     size: Number(v.size),
     roundLength: Number(v.roundLength),
     payeeDelay: Number(v.payeeDelay),
+    graceLength: Number(v.graceLength),
     joinBy: Number(v.joinBy),
     maxDiscountBps: Number(v.maxDiscountBps),
     maxDiscount: v.maxDiscount as bigint,
@@ -87,10 +89,18 @@ export interface Order {
   used: number;
   active: boolean;
 }
+/** A bid mandate (v2): the agent may bid for the member up to `maxDiscount` until `expiresAt`, and do nothing else. */
+export interface Mandate {
+  agent: Address;
+  expiresAt: bigint;
+  active: boolean;
+  maxDiscount: bigint;
+}
 
 /** Per-member state of a circle for `round`, in one multicall. */
 export async function memberState(c: Address, members: Address[], round: bigint) {
-  const per = ["payeeOf", "pendingPayeeOf", "hasWon", "paid", "approved", "standingOrderOf", "withdrawable"] as const;
+  // onTimeRounds and mandateOf exist on v2 circles only; on a v1 circle they read as null.
+  const per = ["payeeOf", "pendingPayeeOf", "hasWon", "paid", "approved", "standingOrderOf", "withdrawable", "onTimeRounds", "mandateOf"] as const;
   const r = round > 0n ? round : 1n;
   const res = await pub.multicall({
     contracts: members.flatMap((m) => per.map((f) => ({ address: c, abi: circleAbi as Abi, functionName: f, args: f === "paid" || f === "approved" ? [r, m] : [m] }))),
@@ -109,18 +119,53 @@ export async function memberState(c: Address, members: Address[], round: bigint)
       approved: round > 0n && Boolean(ok<boolean>(o + 4)),
       order: ok<Order>(o + 5) ?? { expiresAt: 0n, maxRounds: 0, used: 0, active: false },
       owed: ok<bigint>(o + 6) ?? 0n,
+      onTime: ok<bigint>(o + 7),
+      mandate: ok<Mandate>(o + 8),
     };
   });
 }
 
-/** True only for circles a Sovereign factory opened, so an invite link can't point at some other contract. */
-export async function isSovereignCircle(c: string): Promise<boolean> {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(c)) return false;
+/** 2 for a circle the current factory opened, 1 for one the v1 factory opened (read-only now), 0 for anything else. */
+export async function circleVersion(c: string): Promise<0 | 1 | 2> {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(c)) return 0;
   const res = await pub.multicall({
     contracts: [NET.factory, NET.factoryV1].map((f) => ({ address: f, abi: factoryAbi as Abi, functionName: "isCircle", args: [c] })),
     allowFailure: true,
   });
-  return res.some((r) => r.status === "success" && r.result === true);
+  const yes = res.map((r) => r.status === "success" && r.result === true);
+  return yes[0] ? 2 : yes[1] ? 1 : 0;
+}
+
+/** True only for circles a Sovereign factory opened, so an invite link can't point at some other contract. */
+export const isSovereignCircle = async (c: string) => (await circleVersion(c)) > 0;
+
+/** The rounds so far that `m` did not pay (v2 rule: a member who missed one can never take a pot in this circle). */
+export async function missedRounds(c: Address, m: Address, round: number): Promise<number[]> {
+  if (round < 1) return [];
+  const res = await pub.multicall({
+    contracts: Array.from({ length: round }, (_, k) => ({ address: c, abi: circleAbi as Abi, functionName: "paid", args: [BigInt(k + 1), m] })),
+    allowFailure: true,
+  });
+  return res.flatMap((r, k) => (r.status === "success" && r.result === false ? [k + 1] : []));
+}
+
+export interface AgentBidLog {
+  round: number;
+  member: Address;
+  agent: Address;
+  discount: bigint;
+  tx: Hex;
+}
+const AGENT_BID = circleAbi.find((x) => x.type === "event" && x.name === "AgentBid");
+
+/** The agent's bids in this circle over the last ~1,000 blocks (Aevum caps eth_getLogs at 1,000 blocks). */
+export async function agentBids(c: Address): Promise<AgentBidLog[]> {
+  const head = await pub.getBlockNumber();
+  const logs = (await pub.getLogs({ address: c, event: AGENT_BID as never, fromBlock: head > 999n ? head - 999n : 0n, toBlock: head })) as unknown as {
+    args: { round: bigint; member: Address; agent: Address; discount: bigint };
+    transactionHash: Hex;
+  }[];
+  return logs.map(({ args: a, transactionHash }) => ({ round: Number(a.round), member: a.member, agent: a.agent, discount: a.discount, tx: transactionHash }));
 }
 
 // ---------------------------------------------------------------- the relayer and the starter faucet (docs/API.md)
@@ -238,18 +283,18 @@ export interface OpenParams {
   name: string;
 }
 
-/** The practice circle: 3 seats, 0.01 tUSD8 a round, two-minute rounds. The secretary fills the other two seats. */
+/** The practice circle: 3 seats, 0.01 tUSD8 a round, one-minute rounds (the contract's shortest). The secretary fills the other two seats. */
 export const practiceParams = (name: string): OpenParams => ({
   share: 10000n,
   size: 3,
   joinWindow: 3600,
-  roundLength: 120,
+  roundLength: 60,
   graceLength: 900,
-  payeeDelay: 300,
+  payeeDelay: 3600,
   maxDiscountBps: 3000,
   feeBps: 100,
   quorumBps: 6000,
-  securityBps: 5000,
+  securityBps: 10000,
   name: `Practice · ${name}`.slice(0, 64),
 });
 
@@ -316,6 +361,44 @@ const simple = (type: "RevokeStandingOrder" | "CancelPayeeChange" | "Leave", fn:
   const { deadline, sig } = await signAction(w, circle, type, {});
   return { target: circle, fn, args: [w.address, deadline, sig] };
 };
+/** EIP-712 types of a bid mandate and its revocation (SovereignCircle.MANDATE_TYPEHASH, REVOKE_MANDATE_TYPEHASH). */
+export const mandateTypes = {
+  BidMandate: [
+    { name: "member", type: "address" },
+    { name: "agent", type: "address" },
+    { name: "maxDiscount", type: "uint256" },
+    { name: "expiresAt", type: "uint256" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
+  RevokeBidMandate: [
+    { name: "member", type: "address" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
+} as const;
+
+/** Let `agent` bid for this member, up to `maxDiscount`, until `expiresAt`. It can do nothing else. */
+export async function signMandate(w: Wallet, circle: Address, agent: Address, maxDiscount: bigint, expiresAt: bigint): Promise<Call> {
+  const deadline = nowSec() + WINDOW;
+  const nonce = await read<bigint>(circle, "nonces", [w.address]);
+  const sig = await w.sign({
+    domain: circleDomain(circle),
+    types: { BidMandate: mandateTypes.BidMandate },
+    primaryType: "BidMandate",
+    message: { member: w.address, agent, maxDiscount, expiresAt, nonce, deadline },
+  } as never);
+  return { target: circle, fn: "setBidMandateWithSig", args: [w.address, { agent, maxDiscount, expiresAt }, deadline, sig] };
+}
+
+/** Stop the agent at once. */
+export async function signRevokeMandate(w: Wallet, circle: Address): Promise<Call> {
+  const deadline = nowSec() + WINDOW;
+  const nonce = await read<bigint>(circle, "nonces", [w.address]);
+  const sig = await w.sign({ domain: circleDomain(circle), types: { RevokeBidMandate: mandateTypes.RevokeBidMandate }, primaryType: "RevokeBidMandate", message: { member: w.address, nonce, deadline } } as never);
+  return { target: circle, fn: "revokeBidMandateWithSig", args: [w.address, deadline, sig] };
+}
+
 export const signRevokeOrder = simple("RevokeStandingOrder", "revokeStandingOrderWithSig");
 export const signCancelPayee = simple("CancelPayeeChange", "cancelPayeeChangeWithSig");
 export const signLeave = simple("Leave", "leaveWithSig");

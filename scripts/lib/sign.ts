@@ -74,18 +74,41 @@ export const actionTypes = {
     { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
   ],
+  // v2: a member lets an agent bid for them, up to maxDiscount (tUSD8 units), until expiresAt (unix seconds).
+  BidMandate: [
+    { name: "member", type: "address" },
+    { name: "agent", type: "address" },
+    { name: "maxDiscount", type: "uint256" },
+    { name: "expiresAt", type: "uint256" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
+  RevokeBidMandate: [
+    { name: "member", type: "address" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
 } as const;
 
-/** Same nonces as SovereignCircle.joinNonce / payNonce, computed off-chain (the contract views agree). */
+/** Same nonces as SovereignCircle.joinNonce / payNonce, computed off-chain (the contract views agree).
+ * v2 circles add `leftCount(member)` to the join nonce, so a member who left can rejoin: pass it as `left`
+ * (0 for anyone who never left). v1 circles have no `left`: pass `null`. */
 const JOIN_TAG = keccak256(toBytes("SOVEREIGN-JOIN-V1"));
 const PAY_TAG = keccak256(toBytes("SOVEREIGN-PAY-V1"));
-export const joinNonce = (circle: Address, member: Address, payout: Address, name: string) =>
-  keccak256(
-    encodeAbiParameters(
-      [{ type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "address" }, { type: "bytes32" }],
-      [JOIN_TAG, circle, member, payout, keccak256(toBytes(name))],
-    ),
-  );
+export const joinNonce = (circle: Address, member: Address, payout: Address, name: string, left: bigint | null = 0n) =>
+  left === null
+    ? keccak256(
+        encodeAbiParameters(
+          [{ type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "address" }, { type: "bytes32" }],
+          [JOIN_TAG, circle, member, payout, keccak256(toBytes(name))],
+        ),
+      )
+    : keccak256(
+        encodeAbiParameters(
+          [{ type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "address" }, { type: "bytes32" }, { type: "uint256" }],
+          [JOIN_TAG, circle, member, payout, keccak256(toBytes(name)), left],
+        ),
+      );
 export const payNonce = (circle: Address, member: Address, round: bigint) =>
   keccak256(
     encodeAbiParameters(

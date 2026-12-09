@@ -1,0 +1,70 @@
+# Sovereign: threat model and security notes
+
+Contracts: [`src/SovereignCircle.sol`](../src/SovereignCircle.sol) (one clone per circle) and
+[`src/SovereignFactory.sol`](../src/SovereignFactory.sol). Off-chain: the relayer ([`api/`](../api)), the secretary bot and
+bidding agent ([`bot/secretary.ts`](../bot/secretary.ts)), and the app. Not audited by a third party.
+
+## Who can do what
+
+| Actor | Can | Cannot |
+|---|---|---|
+| Member | Join (pledge), pay, bid, approve a release, set or revoke a standing order or a bid mandate, request or cancel a payee change, leave before the circle fills | Take a pot twice, take a pot after missing a round, change a payee without the delay |
+| Organiser | Open the circle (fixed rules), receive a fee capped at 5% of a pot and taken only out of the discount | Hold, move or redirect any pot; change any rule after opening |
+| Relayer (gas only) | Submit signed actions on its allow-list, on circles the factory created | Change anything inside a signature (amount, round, discount, payee, cap); move money |
+| Secretary bot (gas only) | Call the functions anyone may call: `closeAuction`, `release`, `collect` (standing orders), `withdrawFor`, `cancelUnfilled`, `dissolve` | Send money anywhere except into the circle or to a member's own locked payee |
+| Bidding agent (gas only) | `agentBid(member, discount)` for members whose mandate names it, up to their cap, until expiry | Pay, approve, change a payee, leave, move money, bid for anyone else, bid above the cap |
+| Anyone | The same functions as the secretary | Anything else |
+
+There is no owner, admin, pause or upgrade function in either contract.
+
+## Threats and what stops them
+
+| Threat | Defence | Where |
+|---|---|---|
+| The organiser runs off with the pot | No owner or withdraw path; the pot only leaves to the winner's locked payee | `release()` |
+| A stolen member key redirects a pot | The payee is fixed when the auction closes; a change waits `payeeDelay` (at least 1 hour, `MIN_PAYEE_DELAY`), is visible to every member, and one signature cancels it; releases need a quorum of member approvals, and members see the payee's name when they approve | `requestPayeeChange`, `closeAuction`, `PayeeLock.t.sol` |
+| A member skips rounds and still wins (found in review, **fixed in v2**) | Only a member who paid every round so far (`isEligible`) may bid or be the default winner; a round's dividend goes only to that round's payers | `isEligible`, `_shareDividend`, `Agents.t.sol` |
+| A winner stops paying | Security held back from the winner's pot pays their later shares (the app now holds 100% of future dues by default) | `closeAuction`, `quotePayout` |
+| A relayer alters what a member signed | Every amount, round, discount, payee and mandate cap is inside the signature; EIP-3009 nonces bind joins and payments to this circle, member, round (and payee details) | `joinNonce`, `payNonce`, `test_MandateSignatureCannotBeAltered` |
+| Signature replay across circles, chains or rounds | EIP-712 domain carries chain id and the circle address; per-member nonces; EIP-3009 nonces are single-use in the token | `_checkSig`, `Nonces` |
+| A front-runner submits an EIP-3009 authorization as a plain transfer | The circle uses `receiveWithAuthorization`, which only the payee (the circle) can redeem | `_receive` |
+| A compromised or prompt-injected bidding agent | It can only bid for members who named it, never above each member's cap, and only until expiry; the worst case is a bid at the cap the member chose. One gasless signature revokes it; leaving deletes it | `agentBid`, `_agentOf`, `test_AgentHasNoOtherPowers` |
+| Runaway standing order | Exactly one share per round, at most `maxRounds`, until `expiresAt`, revocable; removing the token allowance also stops it | `collect`, `StandingOrder.t.sol` |
+| The circle never fills | Joining is a pledge; after `joinBy` anyone cancels and every pledge is refunded | `cancelUnfilled` |
+| A round stalls | After the grace period anyone dissolves; what is left goes back in proportion to what each member put in minus took out; held security joins the pool | `dissolve`, `Dissolve.t.sol` |
+| Reentrancy | `nonReentrant` on every function that moves tokens; state is written before transfers; the token is the fixed tUSD8 | `ReentrancyGuard` |
+| Clone takeover | The implementation's constructor marks it initialized; each clone initializes once in the factory's creating transaction | `initialize` |
+
+## Residual risks (accepted, documented)
+
+- **A minority can force dissolution.** If more members than `1 - quorum` refuse to approve, the round stalls and anyone can
+  dissolve. Nobody loses principal (refunds are pro rata), but the circle ends early.
+- **Early winners are only as covered as the security setting.** With 100% security (the app default) a winner's future dues
+  are held in full; a circle opened with a lower `securityBps` accepts more credit risk.
+- **Joining is open.** Anyone with the invite link can join while seats are free; there is no allowlist yet.
+- **Bids are open and there is no auction extension.** A late bid can snipe; a bid mandate lets the agent answer for you while
+  the round is open.
+- **The relayer's limits live in memory per serverless instance.** A determined attacker with many fresh keys can spend the
+  relayer's daily gas budget; members can still call the contract directly with their own gas.
+- **tUSD8's issuer can pause or blacklist** (it is QDay's test stablecoin); that can delay settlement.
+- **Signatures are ECDSA (secp256k1) today.** Aevum's post-quantum (ML-DSA) accounts are on QDay's roadmap; circles already
+  accept EIP-1271 smart-account signatures for every EIP-712 action, so a post-quantum account can sign those when it exists.
+  EIP-3009 joins and payments take `v, r, s` only.
+- **Payee names are self-declared**, not KYC. The lock stops a quiet redirect; it does not prove identity.
+
+## Review log
+
+| Date | Finding | Severity | Status |
+|---|---|---|---|
+| 22 Nov 2026 | Leaving reordered members, so the no-bid default winner could change | Medium | Fixed (v1), `test_LeaveKeepsJoinOrder` |
+| 21 Nov 2026 | On dissolve, a past winner got their held security back instead of the members still owed | Medium | Fixed (v1) |
+| 10 Dec 2026 | A member could skip rounds, then win and share dividends of rounds they skipped | High | Fixed (v2), `test_SkippedRoundMeansNoBid`, `test_DividendOnlyToPayers` |
+| 10 Dec 2026 | Payee-change delay could be as short as 60 s | Medium | Fixed (v2): at least 1 hour |
+| 10 Dec 2026 | Leave then rejoin with the same payee details always reverted (join nonce reused) | Low | Fixed (v2): leave counter in the nonce |
+| 10 Dec 2026 | Default security held only half of a winner's pot | Medium | App default is now 100% of future dues |
+| 10 Dec 2026 | Minority veto, open joins, in-memory relayer limits | Low to medium | Accepted, listed above |
+
+## Reporting
+
+Open an issue on [github.com/nikhil-pn/sovereign](https://github.com/nikhil-pn/sovereign). This is testnet software using
+test tokens only.

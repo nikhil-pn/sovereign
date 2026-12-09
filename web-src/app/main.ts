@@ -213,7 +213,10 @@ function leadLine(s: Snap, r: A.RoundView): string {
   const who = nameOf(r.bestBidder);
   const you = who === "You";
   const lead = you ? "You lead." : `${who} leads.`;
-  if (agentBidOf(s, r.bestBidder, r.bestDiscount))
+  // The bots never bid by hand: a bot leading under a live mandate is the agent's bid even before its log arrives.
+  const k = s.members.findIndex((m) => same(m, r.bestBidder));
+  const botAgent = isBot(r.bestBidder) && liveMandate(s, k) && r.bestDiscount <= liveMandate(s, k)!.maxDiscount;
+  if (agentBidOf(s, r.bestBidder, r.bestDiscount) || botAgent)
     return r.bestDiscount > 0n ? `The agent bid for ${you ? "you" : who}: ${usd(r.bestDiscount)}. ${lead}` : `The agent opened the bidding for ${you ? "you" : who} at no discount. ${lead}`;
   return `${who} ${you ? "lead" : "leads"} with a ${usd(r.bestDiscount)} discount.`;
 }

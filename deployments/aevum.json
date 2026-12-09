@@ -26,5 +26,7 @@
       },
       "note": "v1 (22 Nov 2026): 5 circles, 9 pots paid; replaced 10 Dec by v2 (eligibility fix + bid mandates). Its circles stay on chain as proof."
     }
-  ]
+  ],
+  "agent": "0x31497cF442d889078D0e79212254eb648643439f",
+  "agentNote": "Sovereign's bidding agent: the key members name in a BidMandate. It holds gas only and can only call agentBid."
 }

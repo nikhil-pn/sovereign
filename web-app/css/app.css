@@ -343,3 +343,23 @@ textarea.field { height: auto; padding: 14px 16px; line-height: 1.5; resize: non
 .pf-mode b { font-size: 15px; font-weight: 600; color: var(--ink); }
 .pf-mode .txt span { font-size: 13px; color: var(--muted); }
 .pf-mode i { margin-left: auto; font-style: normal; color: var(--muted); }
+
+/* ---------------------------------------------------------------- bidding agent card (v2), and the phone fold */
+.home { grid-template-areas: "bal" "wallet" "warn" "next" "ring" "agent" "moves" "act"; }
+@media (min-width: 960px) { .home { grid-template-areas: none; } }
+.next.agent { outline-color: rgba(120, 120, 128, 0.18); }
+.next.agent .fl { margin-top: 14px; }
+.next.agent .rows { margin-top: 14px; }
+.next.agent p.fine { margin-top: 10px; font-size: 13px; }
+.next.agent p.fine.strong { color: var(--ink); font-weight: 500; }
+.cap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.cap-row .fine { flex: 1 1 180px; }
+#exp-at { display: block; margin-top: 6px; }
+.next-actions .scale { order: 9; flex-basis: 100%; margin-top: -2px; }
+.next-actions .scale:empty { display: none; }
+.next-actions button[disabled] { opacity: 0.55; cursor: not-allowed; }
+/* On a phone the wallet art is decoration: keep it small so the ring shows above the fold. */
+@media (max-width: 959px) {
+  .home .wallet-art { height: 120px; }
+  .home .wallet-art .wallet { transform: translateX(-50%) scale(0.54); }
+}

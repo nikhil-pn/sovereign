@@ -97,6 +97,7 @@ const MI = {
   out: ICON.out,
   link: svg('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'),
   circle: ICON.open,
+  stop: ICON.stop,
 };
 
 // ---------------------------------------------------------------- what the chain says now
@@ -119,6 +120,12 @@ interface Snap {
   needed: number;
   owed: bigint;
   stalled: boolean;
+  /** 2: a circle of the current factory. 1: a v1 circle (read-only history). */
+  version: 0 | 1 | 2;
+  /** Rounds so far that you didn't pay (v2: then you can't take a pot in this circle). */
+  missed: number[];
+  /** The agent's bids in this circle, recent blocks only. */
+  agentBids: A.AgentBidLog[];
 }
 let snap: Snap | null = null;
 let prev: Snap | null = null;
@@ -127,10 +134,12 @@ async function load(): Promise<Snap | null> {
   if (!w) return null;
   const me = w.address;
   const bal = await A.tokenBalance(me);
-  const s: Snap = { bal, phase: -1, members: [], state: [], round: 0, paid: [], approved: [], won: [], needed: 2, owed: 0n, stalled: false };
+  const s: Snap = { bal, phase: -1, members: [], state: [], round: 0, paid: [], approved: [], won: [], needed: 2, owed: 0n, stalled: false, version: 2, missed: [], agentBids: [] };
   const c = saved.current;
   if (!c) return s;
   s.circle = c;
+  s.version = versions.get(c) ?? (await A.circleVersion(c));
+  versions.set(c, s.version);
   const [info, members, round, needed, stalled] = await Promise.all([
     A.circleInfo(c),
     A.read<Address[]>(c, "members"),
@@ -154,19 +163,65 @@ async function load(): Promise<Snap | null> {
   const i = meIdx(s);
   if (i >= 0) s.owed = state[i].owed;
   if (s.round >= 1) {
-    const [r, q] = await Promise.all([
+    const v2Running = s.version === 2 && s.phase === 1;
+    const [r, q, missed] = await Promise.all([
       A.read<A.RoundView>(c, "getRound", [round]),
       A.read<readonly [bigint, bigint, bigint, bigint]>(c, "quotePayout", [round]).catch(() => null),
+      // You can't miss the round that is still open: only earlier ones count.
+      v2Running && i >= 0 && state[i].onTime !== null && state[i].onTime! < round - 1n ? A.missedRounds(c, s.members[i], s.round - 1) : Promise.resolve([] as number[]),
     ]);
+    // Read the agent's bids after the round, so the logs reach at least the block the best bid came from.
+    const bids = v2Running ? await A.agentBids(c).catch(() => [] as A.AgentBidLog[]) : [];
     s.r = r;
+    s.missed = missed;
+    s.agentBids = bids;
     if (q) s.quote = { payout: q[0], fee: q[1], dividend: q[2], securityHeld: q[3] };
   }
   return s;
 }
 
+const versions = new Map<string, 0 | 1 | 2>();
 const meIdx = (s: Snap) => s.members.findIndex((m) => w && same(m, w.address));
 const ready = (s: Snap) => !DEMO || s.bal > 0n || saved.circles.length > 0;
 const isBot = (a: string) => BOTS.includes(a.toLowerCase());
+
+// ---------------------------------------------------------------- who may take the pot (v2), and the bidding agent
+
+/**
+ * Where a member stands for this round's pot. v2 rule: only a member who paid every round so far, this one
+ * included, and hasn't won yet can bid or be the no-bid winner. Missing one round ends that for this circle.
+ */
+type Standing = "eligible" | "pay-first" | "missed" | "won" | "out";
+function standingOf(s: Snap, k: number): Standing {
+  if (k < 0) return "out";
+  if (s.won[k]) return "won";
+  const on = s.state[k]?.onTime;
+  if (s.version !== 2 || on === null || on === undefined) return s.paid[k] ? "eligible" : "pay-first"; // v1 rules
+  const r = BigInt(s.round);
+  if (on >= r) return "eligible";
+  if (on === r - 1n && !s.paid[k]) return "pay-first";
+  return "missed";
+}
+/** "round 2", "rounds 1 and 2" */
+const roundsText = (rs: number[]) => (rs.length <= 1 ? `round ${rs[0] ?? "?"}` : `rounds ${rs.slice(0, -1).join(", ")} and ${rs.at(-1)}`);
+
+/** The agent's bid behind this round's best bid, if the agent placed it. */
+const agentBidOf = (s: Snap, member: string, discount: bigint) => s.agentBids.find((b) => b.round === s.round && same(b.member, member) && b.discount === discount);
+/** "Kitty leads with a $0.02 discount." or "The agent bid for Kitty: $0.02. Kitty leads." */
+function leadLine(s: Snap, r: A.RoundView): string {
+  if (r.bestBidder === ZERO) return "";
+  const who = nameOf(r.bestBidder);
+  const you = who === "You";
+  const lead = you ? "You lead." : `${who} leads.`;
+  if (agentBidOf(s, r.bestBidder, r.bestDiscount))
+    return r.bestDiscount > 0n ? `The agent bid for ${you ? "you" : who}: ${usd(r.bestDiscount)}. ${lead}` : `The agent opened the bidding for ${you ? "you" : who} at no discount. ${lead}`;
+  return `${who} ${you ? "lead" : "leads"} with a ${usd(r.bestDiscount)} discount.`;
+}
+/** A mandate that can still bid (not revoked, not expired). */
+const liveMandate = (s: Snap, k: number) => {
+  const m = k >= 0 ? s.state[k]?.mandate : null;
+  return m && m.active && m.expiresAt > nowSec() ? m : null;
+};
 
 // ---------------------------------------------------------------- the next step
 
@@ -189,9 +244,11 @@ function nextStep(s: Snap): Next {
     return { key: "setup", kicker: "Almost there", title: "Get free test money", body: "Sovereign sends your wallet 0.03 test dollars, enough for a practice circle. You never need gas.", actions: `<button class="btn-primary" data-act="setup">Get test money</button>` };
   if (!s.circle || (s.phase >= 2 && s.owed === 0n))
     return DEMO
-      ? { key: `start:${s.circle ?? ""}:${s.phase}`, kicker: s.phase >= 2 ? "Circle complete" : "Get started", title: s.phase >= 2 ? "Start another practice circle" : "Start a practice circle", body: "You and two friends, Ah Ming and Kitty (they're bots), each put in $0.01 a round for 3 two-minute rounds. Bid for the pot, or wait your turn.", actions: `<button class="btn-primary" data-act="start">Start a circle</button>` }
+      ? { key: `start:${s.circle ?? ""}:${s.phase}`, kicker: s.phase >= 2 ? "Circle complete" : "Get started", title: s.phase >= 2 ? "Start another practice circle" : "Start a practice circle", body: "You and two friends, Ah Ming and Kitty (they're bots), each put in $0.01 a round for 3 one-minute rounds. Bid for the pot, let the agent bid for you, or wait your turn.", actions: `<button class="btn-primary" data-act="start">Start a circle</button>` }
       : { key: `start:${s.circle ?? ""}:${s.phase}`, kicker: s.phase >= 2 ? "Circle complete" : "Get started", title: s.phase >= 2 ? "Open another circle" : "Open a circle, or join one", body: "Set the name, each member's share, how many members and how long each round's bidding lasts. Then invite your friends with a link. Got an invite link? Open it and you'll join.", actions: `<button class="btn-primary" data-act="start">Open a circle</button>` };
   const info = s.info!;
+  if (s.version === 1)
+    return { key: `v1:${s.circle}`, kicker: `${info.name} · v1`, title: "A v1 circle, kept as history", body: `This circle ran on Sovereign v1 (${PHASES[s.phase]?.toLowerCase() ?? "closed"}). Its record stays on chain and you can read it here, but our relayer only sends actions to v2 circles now.`, actions: `<button class="btn-primary" data-act="start">${DEMO ? "Start a practice circle" : "Open a v2 circle"}</button>` };
   if (s.phase === 0) {
     if (Number(t) > info.joinBy)
       return { key: "unfilled", kicker: "Did not fill", title: "Joining has closed", body: "The circle didn't fill by its deadline. Cancel it and every pledge goes back in full, to each member's payee.", actions: `<button class="btn-primary" data-act="cancelUnfilled">Cancel and refund</button>` };
@@ -209,26 +266,34 @@ function nextStep(s: Snap): Next {
   if (!r) return { key: "wait", kicker: "", title: "Loading…", body: "", actions: "" };
   const iWin = r.closed && same(r.winner, s.members[i]);
   const round = `${DEMO ? "" : `${info.name} · `}Round ${s.round} of ${size}`;
-  const stepper = `<div class="stepper glass"><button data-bid="-1" aria-label="Less">−</button><span id="bid-val"></span><button data-bid="1" aria-label="More">+</button></div>`;
+  const stepper = `<div class="stepper glass"><button data-bid="-1" aria-label="Less">−</button><span id="bid-val"></span><button data-bid="1" aria-label="More">+</button></div><span class="fine scale" id="bid-scale"></span>`;
   if (!r.closed && t <= r.bidEnd) {
+    const st = standingOf(s, i);
+    const missed = st === "missed" ? `You missed ${roundsText(s.missed)}, so you can't take a pot in this circle: only members who paid every round can.` : "";
     if (!s.paid[i])
-      return { key: `pay:${s.round}`, kicker: round, title: `Pay your ${usd(share)} for this round`, body: s.won[i] ? "You already took a pot, so you keep paying your share. If you don't, the security held from your pot covers it." : "Everyone pays in first. Then whoever needs the money most can bid for it. You sign; the relayer pays the gas.", actions: `<button class="btn-primary" data-act="pay">Pay ${usd(share)}</button>${s.state[i].order.active ? "" : `<button class="btn-glass" data-act="order">Pay every round</button>`}${timer(r.bidEnd)}` };
+      return { key: `pay:${s.round}:${st}`, kicker: round, title: `Pay your ${usd(share)} for this round`, body: s.won[i] ? "You already took a pot, so you keep paying your share. If you don't, the security held from your pot covers it." : missed ? `${missed} Paying still earns you this round's share of the discount.` : "Everyone pays in first. Then whoever needs the money most can bid for it. Skip a round and you can't take a pot in this circle. You sign; the relayer pays the gas.", actions: `<button class="btn-primary" data-act="pay">Pay ${usd(share)}</button>${s.state[i].order.active ? "" : `<button class="btn-glass" data-act="order">Pay every round</button>`}${timer(r.bidEnd)}` };
+    const lead = leadLine(s, r);
+    if (st === "missed")
+      return { key: `missed:${s.round}:${r.bestBidder}:${r.bestDiscount}:${s.agentBids.length}`, kicker: round, title: "You can't bid in this circle", body: `${missed} You still get this round's share of the discount, and your refund if the circle dissolves.${lead ? ` ${lead}` : ""}`, actions: `<button class="btn-glass" disabled>Bidding closed for you</button>${timer(r.bidEnd)}` };
+    const agentOn = !s.won[i] && liveMandate(s, i) ? ` Your agent is on: it bids for you up to ${usd(liveMandate(s, i)!.maxDiscount)}.` : "";
     if (!s.won[i] && r.bestBidder === ZERO)
-      return { key: `bid:${s.round}`, kicker: round, title: "Want the pot first?", body: "Bid the discount you'd accept. The biggest discount wins, and the discount is shared with everyone. Or just wait: with no bids, the earliest member who hasn't won takes it.", actions: `${stepper}<button class="btn-primary" data-act="bid">Bid</button>${timer(r.bidEnd)}` };
-    const lead = r.bestBidder !== ZERO ? `${nameOf(r.bestBidder)} ${nameOf(r.bestBidder) === "You" ? "lead" : "leads"} with a ${usd(r.bestDiscount)} discount.` : "";
-    const canOutbid = !s.won[i] && !same(r.bestBidder, s.members[i]);
-    return { key: `waitbid:${s.round}:${r.bestBidder}:${r.bestDiscount}`, kicker: round, title: "You're paid in. Bidding is open.", body: `${lead} The auction closes when the timer runs out.`, actions: canOutbid ? `${stepper}<button class="btn-glass" data-act="bid">Outbid</button>${timer(r.bidEnd)}` : timer(r.bidEnd) };
+      return { key: `bid:${s.round}:${agentOn}`, kicker: round, title: "Want the pot first?", body: `Bid the discount you'd accept. The biggest discount wins, and the discount is shared with everyone who paid this round. Or just wait: with no bids, the earliest member who paid every round and hasn't won takes it.${agentOn}`, actions: `${stepper}<button class="btn-primary" data-act="bid">Bid</button>${timer(r.bidEnd)}` };
+    const mine = same(r.bestBidder, s.members[i]);
+    const canOutbid = !s.won[i] && !mine;
+    const title = s.won[i] ? "You're paid in. Bidding is open." : mine ? "You lead the auction" : `${nameOf(r.bestBidder)} leads the auction`;
+    return { key: `waitbid:${s.round}:${r.bestBidder}:${r.bestDiscount}:${s.agentBids.length}:${agentOn}`, kicker: round, title, body: `${lead}${canOutbid ? ` Bid ${usd(r.bestDiscount + bidStep())} or more to take the lead.` : ""} ${DEMO ? " When the timer ends, the secretary closes the auction and the bots approve, within seconds." : " The auction closes when the timer runs out."}${agentOn}`, actions: canOutbid ? `${stepper}<button class="btn-primary" data-act="bid">Outbid</button>${timer(r.bidEnd)}` : timer(r.bidEnd) };
   }
   if (!r.closed)
     return { key: `close:${s.round}`, kicker: round, title: "Bidding is over", body: DEMO ? "Anyone can close the auction now. Our secretary does it within seconds if you don't." : "Anyone can close the auction now. That picks this round's winner and locks their payee.", actions: `<button class="btn-primary" data-act="close">Close the auction</button>` };
   if (!r.released) {
     const who = nameOf(r.winner);
-    const potLine = `${usd(r.collected - r.discount)} after a ${usd(r.discount)} discount, to ${iWin ? "your" : `${who}'s`} locked payee`;
+    const potLine = r.discount > 0n ? `${usd(r.collected - r.discount)} after a ${usd(r.discount)} discount, to ${iWin ? "your" : `${who}'s`} locked payee` : `${usd(r.collected)}, to ${iWin ? "your" : `${who}'s`} locked payee`;
+    const ok = `${Math.min(r.approvals, s.needed)} of ${s.needed}`;
     if (r.approvals < s.needed && !s.approved[i])
-      return { key: `approve:${s.round}:${r.approvals}`, kicker: round, title: iWin ? "You won the pot!" : `${who} wins this round`, body: `${potLine}. A quorum must approve the release: ${r.approvals} of ${s.needed} so far.`, actions: `<button class="btn-primary" data-act="approve">Approve release</button>` };
+      return { key: `approve:${s.round}:${r.approvals}`, kicker: round, title: iWin ? "You won the pot!" : `${who} wins this round`, body: `${potLine}. A quorum must approve the release: ${ok} so far.`, actions: `<button class="btn-primary" data-act="approve">Approve release</button>` };
     if (r.approvals >= s.needed)
-      return { key: `release:${s.round}`, kicker: round, title: iWin ? "Collect your pot" : "Ready to release", body: `${potLine}. Approved ${r.approvals} of ${s.needed}. Anyone can release it now, and it can go nowhere but the locked payee.`, actions: `<button class="btn-primary" data-act="release">Release the pot</button>` };
-    return { key: `waitrel:${s.round}:${r.approvals}`, kicker: round, title: iWin ? "Waiting for approvals" : "You approved. Waiting for the others", body: `Approved ${r.approvals} of ${s.needed}. ${potLine}.`, actions: !DEMO ? `<button class="btn-glass" data-act="invite">Remind the circle</button>` : `<span class="spinner"></span>` };
+      return { key: `release:${s.round}`, kicker: round, title: iWin ? "Collect your pot" : "Ready to release", body: `${potLine}. Approved ${ok}. Anyone can release it now, and it can go nowhere but the locked payee.`, actions: `<button class="btn-primary" data-act="release">Release the pot</button>` };
+    return { key: `waitrel:${s.round}:${r.approvals}`, kicker: round, title: iWin ? "Waiting for approvals" : "You approved. Waiting for the others", body: `Approved ${ok}. ${potLine}.`, actions: !DEMO ? `<button class="btn-glass" data-act="invite">Remind the circle</button>` : `<span class="spinner"></span>` };
   }
   return { key: `between:${s.round}`, kicker: round, title: "Next round is starting", body: "", actions: `<span class="spinner"></span>` };
 }
@@ -273,7 +338,8 @@ function renderWelcome() {
       <button class="btn-primary block" data-act="create">${DEMO ? "Create my wallet" : "Make a test wallet"}</button>
       ${DEMO || !hasInjected() ? "" : '<button class="btn-glass block" data-act="connect">Connect my wallet</button>'}
       <button class="btn-glass block" data-act="how">How it works</button>
-      <p class="fine">${DEMO ? "Sovereign hands you free test money and two bots play with you. Nothing real is at stake." : `A test wallet lives in this browser. You can also connect MetaMask or Rabby; it adds the Aevum network for you. Just looking? <button class="link inline" data-act="to-demo">Try demo mode</button>`}</p>
+      ${DEMO ? "" : '<button class="btn-glass block" data-act="to-demo">Try demo mode</button>'}
+      <p class="fine">${DEMO ? "Sovereign hands you free test money and two bots play with you. Nothing real is at stake." : "Just looking? Demo mode gives you free test money and two bot friends. A test wallet lives in this browser; you can also connect MetaMask or Rabby, and it adds the Aevum network for you."}</p>
     </section>`;
 }
 
@@ -289,6 +355,7 @@ function renderShell() {
           <div class="bal-row"><p class="num big" id="h-bal">$0<span class="dec">.00</span></p><span class="chip glass" id="h-gas">No gas needed</span></div>
         </div>
         <div class="wallet-art" style="grid-area:wallet" aria-hidden="true">${WALLET_ART("Circle", "h-kind")}</div>
+        <article class="next agent glass" style="grid-area:agent" id="h-agent" hidden></article>
         <article class="mini glass" style="grid-area:moves" id="h-moves" hidden>
           <header><h2>Your moves</h2></header>
           <nav class="menu" id="h-menu"></nav>
@@ -312,6 +379,7 @@ function renderShell() {
     nextKey = "";
     warnKey = "";
     movesKey = "";
+    agentKey = "";
   } else if (tab === "activity") {
     $("screen").innerHTML = `<section class="page-pane"><h1>Activity</h1><p class="sub">Every line is a transaction on the QDay Aevum testnet. Members paid no gas for any of them.</p><ul class="feed glass" id="a-feed"><li class="empty">Your circle's activity shows here.</li></ul></section>`;
     ring = null;
@@ -323,12 +391,94 @@ function renderShell() {
 
 let warnKey = "";
 let movesKey = "";
+let agentKey = "";
+
+// ---------------------------------------------------------------- the bidding agent card (v2 circles)
+
+const AGENT_LINE = "The agent can only bid for you, up to your cap. It can never move money, approve, or change your payee.";
+let capVal = 0n;
+let expPick: "round" | "day" | "end" = "end";
+const agentLink = () => `<a href="${NET.explorer}/address/${NET.agent}" target="_blank" rel="noopener"><code>${short(NET.agent)}</code> ↗</a>`;
+const when = (sec: number | bigint) => new Date(Number(sec) * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** The circle's expected end: this round's bidding end plus every later round at its full length and grace. */
+function circleEnd(s: Snap): number {
+  const info = s.info!;
+  const bidEnd = Number(s.r?.bidEnd ?? nowSec());
+  return Math.max(bidEnd, Number(nowSec())) + (info.size - s.round) * (info.roundLength + info.graceLength);
+}
+function expiryOf(s: Snap, pick: typeof expPick): number {
+  const t = Number(nowSec());
+  if (pick === "round" && s.r && !s.r.closed && Number(s.r.bidEnd) > t + 30) return Number(s.r.bidEnd);
+  if (pick === "day") return t + 86400;
+  return circleEnd(s);
+}
+const capMax = () => snap?.info?.maxDiscount ?? 0n;
+function showCap() {
+  const max = capMax();
+  if (!capVal || capVal > max) capVal = max / 2n > 0n ? max / 2n : max;
+  const el = document.getElementById("cap-val");
+  if (el) el.textContent = usd(capVal);
+  const keep = document.getElementById("cap-keep");
+  if (keep) keep.textContent = `You'd still take at least ${usd(potOf() - capVal)} of the ${usd(potOf())} pot. ${scaled(capVal, "cap")}`;
+  const until = document.getElementById("exp-at");
+  if (until && snap) until.textContent = `Until ${when(expiryOf(snap, expPick))}`;
+}
+
+/** Offer the agent while you can still win; once it's on, show its terms and a gasless stop button. */
+function drawAgent(s: Snap) {
+  const el = document.getElementById("h-agent");
+  if (!el) return;
+  const i = meIdx(s);
+  const st = standingOf(s, i);
+  const show = s.version === 2 && s.phase === 1 && !!s.r && Boolean(NET.agent) && (st === "eligible" || st === "pay-first");
+  if (!show) {
+    el.hidden = true;
+    agentKey = "";
+    return;
+  }
+  const m = liveMandate(s, i);
+  const myBids = s.agentBids.filter((b) => b.round === s.round && same(b.member, s.members[i]));
+  let html: string;
+  if (m) {
+    const last = myBids.at(-1);
+    html = `<p class="kicker">Your bidding agent</p><h2>The agent is bidding for you</h2>
+      <p>Whenever someone else leads, it bids one step (1% of the pot) over the best bid for you, and stops at your cap.${st === "pay-first" ? " Pay this round first: until then it can't bid for you." : ""}</p>
+      <dl class="rows glass"><div><dt>Your cap</dt><dd>${usd(m.maxDiscount)} discount</dd></div><div><dt>Until</dt><dd>${when(m.expiresAt)}</dd></div><div><dt>This round</dt><dd>${last ? `${myBids.length} bid${myBids.length > 1 ? "s" : ""}, last ${usd(last.discount)} · ${txLink(last.tx, "tx")}` : "no bids yet"}</dd></div><div><dt>Agent</dt><dd>${agentLink()}</dd></div></dl>
+      <p class="fine">${AGENT_LINE}</p>
+      <div class="next-actions"><button class="btn-primary" data-act="revokeMandate">Stop the agent</button><button class="btn-glass" data-act="mandate">Change the cap</button></div>`;
+  } else {
+    const rival = s.members.findIndex((m, k) => isBot(m) && liveMandate(s, k));
+    const roundOpen = s.r && !s.r.closed && Number(s.r.bidEnd) > Number(nowSec()) + 30;
+    if (expPick === "round" && !roundOpen) expPick = "end";
+    const seg = ([["round", "This round"], ["day", "24 hours"], ["end", "Circle's end"]] as const)
+      .filter(([k]) => k !== "round" || roundOpen)
+      .map(([k, l]) => `<button type="button" data-exp="${k}" class="${k === expPick ? "on" : ""}">${l}</button>`)
+      .join("");
+    html = `<p class="kicker">Bidding agent</p><h2>Let the agent bid for me</h2>
+      <p>${DEMO ? (rival >= 0 ? `${esc(nameOf(s.members[rival]))} has given the agent a mandate too, so the agent bids for both of you, one step (1% of the pot) over the best bid, until one cap is reached. The higher cap wins.` : "If Ah Ming or Kitty bids, the agent outbids them for you, one step (1% of the pot) at a time, and never goes past your cap.") : "Away when bidding is open? The agent bids for you one step (1% of the pot) over the best bid, and never goes past your cap."}</p>
+      <div class="fl">Your cap: the biggest discount it may bid
+        <div class="cap-row"><div class="stepper glass"><button data-cap="-1" aria-label="Lower cap">−</button><span id="cap-val"></span><button data-cap="1" aria-label="Higher cap">+</button></div><span class="fine" id="cap-keep"></span></div>
+      </div>
+      <div class="fl">Expires<div class="seg glass" data-expseg>${seg}</div><span class="fine" id="exp-at"></span></div>
+      <dl class="rows glass"><div><dt>Agent</dt><dd>${agentLink()}</dd></div><div><dt>Circle's cap</dt><dd>${usd(capMax())}</dd></div></dl>
+      <p class="fine strong">${AGENT_LINE}</p>
+      <div class="next-actions"><button class="btn-primary" data-act="mandate">Sign and turn on</button></div>`;
+  }
+  const key = `${s.circle}:${s.round}:${html}`;
+  if (key !== agentKey) {
+    agentKey = key;
+    el.innerHTML = html;
+  }
+  el.hidden = false;
+  showCap();
+}
 
 function draw() {
   if (!w) return renderWelcome();
-  if (document.body.dataset.screen === "welcome" || !document.querySelector(".home, .page-pane")) renderShell();
+  const anchor = tab === "home" ? "h-next" : tab === "activity" ? "a-feed" : "m-list";
+  if (document.body.dataset.screen === "welcome" || !document.getElementById(anchor)) renderShell();
   const s = snap;
-  $("pill-name").textContent = saved.current ? (s?.info ? s.info.name : `Circle ${Math.max(1, saved.circles.indexOf(saved.current) + 1)}`) : "No circle";
+  $("pill-name").textContent = saved.current ? (s?.info ? `${s.info.name}${s.version === 1 ? " · v1" : ""}` : `Circle ${Math.max(1, saved.circles.indexOf(saved.current) + 1)}`) : "No circle";
   if (!s) return;
 
   if (tab === "home") {
@@ -346,10 +496,14 @@ function draw() {
     const warn = payeeWarning(s);
     if (warn !== warnKey) {
       warnKey = warn;
-      $("h-warn").innerHTML = warn;
-      $("h-warn").hidden = !warn;
+      const hw = document.getElementById("h-warn");
+      if (hw) {
+        hw.innerHTML = warn;
+        hw.hidden = !warn;
+      }
       tickTimers();
     }
+    drawAgent(s);
     drawMoves(s);
     drawRing(s);
     void drawMiniFeed();
@@ -369,13 +523,15 @@ function drawMoves(s: Snap) {
   const me = s.state[i];
   const row = (act: string, icon: string, text: string, sub = "") => `<button data-act="${act}"><span class="mi">${icon}</span><span class="mv">${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>›</i></button>`;
   const items: string[] = [];
-  if (s.phase <= 1) {
+  const v2 = s.version !== 1;
+  if (v2 && s.phase <= 1) {
     items.push(me.order.active ? row("revokeOrder", MI.repeat, "Standing order on", `${me.order.used} of ${me.order.maxRounds} rounds`) : row("order", MI.repeat, "Pay every round automatically"));
     items.push(me.pending ? row("cancelPayee", MI.lock, "Cancel payee change", `to ${me.pending.name}`) : row("payee", MI.lock, `Payee: ${me.payee.name}`, short(me.payee.address)));
   }
-  if (s.phase === 0) items.push(row("leave", MI.leave, "Leave and get my pledge back"));
-  if (s.phase === 0 && !DEMO) items.push(row("invite", MI.link, "Invite friends"));
-  if (me.owed > 0n) items.push(row("withdraw", MI.out, `Pay out ${usd(me.owed)}`, "to your payee"));
+  if (v2 && s.phase === 0) items.push(row("leave", MI.leave, "Leave and get my pledge back"));
+  if (v2 && s.phase === 0 && !DEMO) items.push(row("invite", MI.link, "Invite friends"));
+  if (v2 && !s.won[i] && liveMandate(s, i)) items.push(row("revokeMandate", MI.stop, "Stop the bidding agent", `bids for you up to ${usd(liveMandate(s, i)!.maxDiscount)}`));
+  if (v2 && me.owed > 0n) items.push(row("withdraw", MI.out, `Pay out ${usd(me.owed)}`, "to your payee"));
   items.push(`<a href="${NET.explorer}/address/${s.circle}" target="_blank" rel="noopener"><span class="mi">${MI.circle}</span>This circle on the explorer<i>↗</i></a>`);
   const html = items.join("");
   if (html !== movesKey) {
@@ -433,11 +589,13 @@ function drawMembers(s: Snap) {
     .map((m, i) => {
       const nm = nameOf(m);
       const st = s.state[i];
-      const status = s.phase === 0 ? "pledged" : s.won[i] ? "has taken the pot" : "waiting for their turn";
+      const sd = standingOf(s, i);
+      const status = s.phase === 0 ? "pledged" : s.won[i] ? "has taken the pot" : sd === "missed" ? "missed a round, can't take a pot" : "waiting for their turn";
+      const agent = s.phase === 1 && liveMandate(s, i) ? " · agent bids for them" : "";
       const payee = `pays out to ${st.payee.name} · ${short(st.payee.address)}`;
       const pend = st.pending ? ` · <b class="warn-text">changing to ${esc(st.pending.name)}</b>` : "";
       const order = st.order.active ? " · standing order" : "";
-      return `<li class="glass"><span class="pav${nm === "You" ? " me" : ""}">${esc(nm === "You" ? "You" : nm[0])}</span><span class="pname">${esc(nm)}${isBot(m) ? " <em>bot</em>" : ""}<small>${status}${order} · ${esc(payee)}${pend}</small></span><span class="tag${s.paid[i] || s.phase === 0 ? " green" : ""}">${s.phase === 0 ? "pledged" : s.paid[i] ? "paid" : "not yet"}</span></li>`;
+      return `<li class="glass"><span class="pav${nm === "You" ? " me" : ""}">${esc(nm === "You" ? "You" : nm[0])}</span><span class="pname">${esc(nm)}${isBot(m) ? " <em>bot</em>" : ""}<small>${status}${agent}${order} · ${esc(payee)}${pend}</small></span><span class="tag${s.paid[i] || s.phase === 0 ? " green" : ""}">${s.phase === 0 ? "pledged" : s.paid[i] ? "paid" : "not yet"}</span></li>`;
     })
     .join("");
 }
@@ -455,6 +613,8 @@ function confirmTx(o: {
   run: (p: ReturnType<typeof progressIn>, body: HTMLElement) => Promise<string | void>;
   done: (tx?: string) => string;
   after?: () => void;
+  /** If the action fails, ask the chain whether someone else (the secretary) already did it; a sentence means yes. */
+  already?: () => Promise<string | null>;
 }) {
   const sh = openSheet(`
     <div class="tx">
@@ -474,15 +634,28 @@ function confirmTx(o: {
     btn.innerHTML = `<span class="spinner light"></span> Working…`;
     const pEl = sh.body.querySelector<HTMLElement>(".tx-progress")!;
     pEl.hidden = false;
-    try {
-      const tx = await o.run(progressIn(pEl), sh.body);
-      sh.body.querySelector(".tx-actions")!.innerHTML = `<div class="done-msg">${o.done(tx ?? undefined)}</div><button class="btn-glass block" data-close>Done</button>`;
-      sh.body.querySelector("[data-close]")!.addEventListener("click", () => {
+    const finish = (msg: string) => {
+      const box = sh.body.querySelector(".tx-actions");
+      if (!box) return;
+      box.innerHTML = `<div class="done-msg">${msg}</div><button class="btn-glass block" data-close>Done</button>`;
+      box.querySelector("[data-close]")?.addEventListener("click", () => {
         sh.close();
         o.after?.();
       });
+    };
+    try {
+      const tx = await o.run(progressIn(pEl), sh.body);
+      finish(o.done(tx ?? undefined));
       await refresh();
     } catch (err) {
+      // A race, not a failure: the secretary got there first and the chain already shows the result.
+      const done = o.already ? await o.already().catch(() => null) : null;
+      if (done) {
+        pEl.querySelector(".pline.fail")?.classList.replace("fail", "done");
+        finish(done);
+        await refresh();
+        return;
+      }
       btn.disabled = false;
       btn.textContent = "Try again";
       toast(friendly(err), "err", 6000);
@@ -664,6 +837,11 @@ async function joinFlow(c: string) {
     toast(`You're already in ${info.name}`, "ok");
     return refresh();
   }
+  if ((await A.circleVersion(c)) === 1) {
+    done();
+    await refresh();
+    return toast(`${info.name} runs on Sovereign v1 and is kept as history. You can look, but new members join v2 circles.`, "info", 7000);
+  }
   if (info.phase !== 0 || info.memberCount >= info.size || Date.now() / 1000 > info.joinBy) {
     done();
     await refresh();
@@ -739,7 +917,7 @@ function createFlow() {
       <div><b>${fmt(pot)}</b><span>pot each round</span></div>
       <div><b>${fmt(pot)}</b><span>each member pays in total</span></div>
       <div><b>${f.size} rounds</b><span>bidding ${dur(f.round)} each</span></div>
-      <p>Everyone takes the pot once. A bidder still gets at least ${fmt(pot * (1 - f.cap / 10000))}. Joining stays open for ${dur(joinWindow(f.round))}; a payee change waits ${dur(payeeDelay(f.round))}. You have ${usd(snap!.bal)}.</p>`;
+      <p>Everyone takes the pot once. A bidder still gets at least ${fmt(pot * (1 - f.cap / 10000))}. Skip a round and you can't take a pot. A winner's later shares are held back from their pot in full and paid back at the end. Joining stays open for ${dur(joinWindow(f.round))}; a payee change waits ${dur(payeeDelay(f.round))}. You have ${usd(snap!.bal)}.</p>`;
   };
   sh.body.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
@@ -797,7 +975,7 @@ function createFlow() {
         maxDiscountBps: f.cap,
         feeBps: f.fee,
         quorumBps: 5001,
-        securityBps: 5000,
+        securityBps: 10000,
         name: f.name,
       };
       await ensureFunds(p, share);
@@ -820,8 +998,8 @@ function createFlow() {
 }
 /** Joining stays open a day (a week for weekly rounds). */
 const joinWindow = (round: number) => (round >= 604800 ? 604800 : 86400);
-/** A payee change waits as long as one round's bidding, at least 5 minutes and at most 2 days. */
-const payeeDelay = (round: number) => Math.min(Math.max(round, 300), 172800);
+/** A payee change waits as long as one round's bidding, and at least an hour (the contract's floor, MIN_PAYEE_DELAY). */
+const payeeDelay = (round: number) => Math.max(round, 3600);
 
 function startFlow() {
   if (!w) return DEMO ? setupFlow() : undefined;
@@ -835,7 +1013,8 @@ function startFlow() {
       <p class="lead center">You, Ah Ming and Kitty. Ah Ming and Kitty are bots run by our circle secretary, so you don't have to wait for friends.</p>
       <dl class="rows glass">
         <div><dt>Each round</dt><dd>$0.01 from everyone · $0.03 pot</dd></div>
-        <div><dt>Rounds</dt><dd>3, two minutes of bidding each</dd></div>
+        <div><dt>Rounds</dt><dd>3, one minute of bidding each</dd></div>
+        <div><dt>Bidding agent</dt><dd>optional: it outbids the bots for you, up to your cap</dd></div>
         <div><dt>You need</dt><dd>$0.03 in total · you have ${money(snap.bal)}</dd></div>
         <div><dt>Organiser fee</dt><dd>1%, taken only from discounts</dd></div>
         <div><dt>Gas you pay</dt><dd>none</dd></div>
@@ -894,6 +1073,15 @@ function showBid() {
   if (!bidVal || bidVal < bidFloor()) bidVal = clamp(bidFloor(), 0n, bidMax());
   const v = document.getElementById("bid-val");
   if (v) v.textContent = usd(bidVal);
+  const sc = document.getElementById("bid-scale");
+  if (sc) sc.textContent = scaled(bidVal, "discount");
+}
+/** Test amounts are tiny. Beside the real value, say what it means at a $10 share: "Like a $3.00 discount on $10 shares". */
+const TEN = 10_000_000n;
+function scaled(v: bigint, what: string): string {
+  const share = shareOf();
+  if (share >= TEN || share === 0n) return "";
+  return `Like a ${usd((v * TEN) / share)} ${what} if each share were $10.`;
 }
 
 const circleName = () => esc(snap?.info?.name && !DEMO ? snap.info.name : "your circle");
@@ -905,6 +1093,20 @@ const winnerPayee = () => {
   const name = st && same(st.payee.address, r.payTo) ? st.payee.name : "the locked payee";
   return `<b>${esc(name)}</b> · <code>${short(r.payTo)}</code>`;
 };
+
+/** Money rows, leaving out the ones that are zero (no "$0.00 discount" lines). */
+/** This round as the chain has it now. */
+const roundNow = (n = snap?.round) => (saved.current && n ? A.read<A.RoundView>(saved.current, "getRound", [BigInt(n)]).catch(() => null) : Promise.resolve(null));
+/** Ask the chain about the round that was open when the sheet opened, not a newer one. */
+const roundCheck = (test: (r: A.RoundView) => boolean, msg: string) => {
+  const n = snap?.round;
+  return async () => {
+    const r = await roundNow(n);
+    return r && test(r) ? msg : null;
+  };
+};
+const nonZero = (rows: [string, bigint][]): [string, string][] => rows.filter(([, v]) => v > 0n).map(([k, v]) => [k, usd(v)]);
+const quoteRows = () => (snap?.quote ? [["Paid out now", usd(snap.quote.payout)] as [string, string], ...nonZero([["Held as security", snap.quote.securityHeld], ["Dividend to payers", snap.quote.dividend]])] : []);
 
 const actions: Record<string, () => void> = {
   create: () => (DEMO ? setupFlow() : void createWalletLive()),
@@ -942,7 +1144,7 @@ const actions: Record<string, () => void> = {
     confirmTx({
       title: `Bid a ${usd(bidVal)} discount`,
       lead: "If your bid is the biggest when the timer ends, you take this round's pot minus the discount. The discount, less the organiser's fee, is shared with every member.",
-      rows: [["Discount", usd(bidVal)], ["You'd take", `${usd(potOf() - bidVal)} of the ${usd(potOf())} pot`], ["Cap", `${(snap?.info?.maxDiscountBps ?? 3000) / 100}% of the pot`], gasRow],
+      rows: [["Discount", `${usd(bidVal)}${scaled(bidVal, "") ? `<br><span class="muted">${scaled(bidVal, "discount")}</span>` : ""}`], ["You'd take", `${usd(potOf() - bidVal)} of the ${usd(potOf())} pot`], ["Cap", `${(snap?.info?.maxDiscountBps ?? 3000) / 100}% of the pot`], gasRow],
       cta: "Sign the bid",
       run: async (p) => (await signAndSend(p, `a ${usd(bidVal)} bid`, () => A.signBid(w!, saved.current!, BigInt(snap!.round), bidVal))).tx,
       done: () => "Bid placed. It wins if nobody bids higher before the timer ends.",
@@ -950,10 +1152,11 @@ const actions: Record<string, () => void> = {
   close: () =>
     confirmTx({
       title: "Close the auction",
-      lead: "Bidding is over. Closing picks the winner (the biggest discount, or with no bids the first member who hasn't won) and locks their payee for this pot.",
+      lead: "Bidding is over. Closing picks the winner (the biggest discount, or with no bids the first member who paid every round and hasn't won) and locks their payee for this pot.",
       rows: [["Signature", "none needed: the rules decide"], gasRow],
       cta: "Close it",
       run: async (p) => (await withStep(p, "The relayer closes the auction", () => A.submit(A.anyone(saved.current!, "closeAuction")), (r) => txLink(r.tx, "tx"))).tx,
+      already: roundCheck((r) => r.closed, "Closed by the secretary (agent) a moment before you. Now the members approve the release."),
       done: () => "Closed. Now the members approve the release.",
     }),
   approve: () =>
@@ -963,25 +1166,37 @@ const actions: Record<string, () => void> = {
       rows: [
         ["Pot goes to", winnerPayee()],
         ["Winner", esc(snap?.r ? nameOf(snap.r.winner) : "")],
-        ["Discount", usd(snap?.r?.discount ?? 0n)],
-        ...(snap?.quote ? ([["Paid out now", usd(snap.quote.payout)], ["Held as security", usd(snap.quote.securityHeld)], ["Dividend to all", usd(snap.quote.dividend)]] as [string, string][]) : []),
-        ["Approvals", `${snap?.r?.approvals ?? 0} of ${snap?.needed ?? 2}, yours makes ${(snap?.r?.approvals ?? 0) + 1}`],
+        ...nonZero([["Discount", snap?.r?.discount ?? 0n]]),
+        ...quoteRows(),
+        ["Approvals", `${Math.min(snap?.r?.approvals ?? 0, snap?.needed ?? 2)} of ${snap?.needed ?? 2}, yours makes ${Math.min((snap?.r?.approvals ?? 0) + 1, snap?.needed ?? 2)}`],
         gasRow,
       ],
       cta: "Sign the approval",
       run: async (p) => (await signAndSend(p, "your approval", () => A.signApprove(w!, saved.current!, BigInt(snap!.round)))).tx,
+      already: roundCheck((r) => r.released, "The quorum was already reached and the secretary (agent) released the pot."),
       done: () => "Approved.",
     }),
   release: () =>
     confirmTx({
       title: "Release the pot",
       lead: "The quorum has approved. Anyone can release it, and it can only go to the payee locked when the auction closed.",
-      rows: [["Goes to", winnerPayee()], ...(snap?.quote ? ([["Paid out now", usd(snap.quote.payout)], ["Held as security", usd(snap.quote.securityHeld)], ["Dividend to all", usd(snap.quote.dividend)]] as [string, string][]) : []), gasRow],
+      rows: [["Goes to", winnerPayee()], ...quoteRows(), gasRow],
       cta: "Release it",
       run: async (p) => (await withStep(p, "The relayer releases the pot", () => A.submit(A.anyone(saved.current!, "release")), (r) => txLink(r.tx, "tx"))).tx,
+      already: roundCheck((r) => r.released, `<span class="big-ok">${TICK}</span> Released by the secretary (agent) a moment before you. It went to the locked payee.`),
       done: (tx) => `<span class="big-ok">${TICK}</span> Released to the locked payee. The discount is shared with every member.<br>${tx ? txLink(tx) : ""}`,
     }),
   payee: () => payeeFlow(),
+  mandate: () => mandateFlow(),
+  revokeMandate: () =>
+    confirmTx({
+      title: "Stop the agent",
+      lead: "The agent stops at once and places no new bids for you. A bid it already placed this round stays.",
+      rows: [["Circle", circleName()], ["Agent", agentLink()], gasRow],
+      cta: "Sign and stop",
+      run: async (p) => (await signAndSend(p, "the stop", () => A.signRevokeMandate(w!, saved.current!))).tx,
+      done: () => "Stopped. The agent can't bid for you any more.",
+    }),
   cancelPayee: () =>
     confirmTx({
       title: "Cancel the payee change",
@@ -1025,6 +1240,7 @@ const actions: Record<string, () => void> = {
       rows: [["From", circleName()], ["To", snap && meIdx(snap) >= 0 ? `${esc(snap.state[meIdx(snap)].payee.name)} · <code>${short(snap.state[meIdx(snap)].payee.address)}</code>` : "your payee"], gasRow],
       cta: "Pay out",
       run: async (p) => (await withStep(p, "The relayer pays you out", () => A.submit(A.anyone(saved.current!, "withdrawFor", [w!.address])), (r) => txLink(r.tx, "tx"))).tx,
+      already: async () => ((await A.read<bigint>(saved.current!, "withdrawable", [w!.address])) === 0n ? "Paid out by the secretary (agent) a moment before you. The money is with your payee." : null),
       done: () => "Done. The money is with your payee.",
     }),
 };
@@ -1056,6 +1272,29 @@ function orderFlow() {
       return (await withStep(p, "The relayer submits it and pays the gas", () => A.submit(call), (r) => txLink(r.tx, "tx"))).tx;
     },
     done: () => "Standing order set. Our secretary collects your share each round.",
+  });
+}
+
+/** Sign a bid mandate for Sovereign's agent: cap and expiry from the agent card. The relayer submits it. */
+function mandateFlow() {
+  const s = snap!;
+  if (!capVal) showCap();
+  const cap = capVal;
+  const until = expiryOf(s, expPick);
+  confirmTx({
+    title: "Let the agent bid for you",
+    lead: AGENT_LINE,
+    rows: [
+      ["Agent", agentLink()],
+      ["Your cap", `${usd(cap)} discount`],
+      ["You'd still take", `at least ${usd(potOf() - cap)} of the ${usd(potOf())} pot`],
+      ["Until", when(until)],
+      ["It can", "only bid in this circle"],
+      gasRow,
+    ],
+    cta: "Sign the mandate",
+    run: async (p) => (await signAndSend(p, "the mandate", () => A.signMandate(w!, saved.current!, NET.agent, cap, BigInt(until)))).tx,
+    done: () => "The agent is on. Whenever someone else leads, it bids for you, up to your cap. Stop it any time with one signature.",
   });
 }
 
@@ -1173,7 +1412,8 @@ function profileSheet() {
 
 function howInto(sh: Sheet, back?: () => void) {
   sh.show(`<div class="info"><h2>How a round works</h2><figure class="how-fig"><div id="how-ring" style="--ring: min(300px, 74vw)"></div><figcaption id="how-cap"></figcaption><div class="flow-dots" id="how-dots"></div></figure>
-    <dl class="rows stack glass"><div><dt>Pay</dt><dd>Everyone signs a payment of one share into a pot nobody holds.</dd></div><div><dt>Bid</dt><dd>Need money now? Bid a discount. The biggest wins.</dd></div><div><dt>Close</dt><dd>Anyone closes the auction. The winner's payee is locked.</dd></div><div><dt>Approve</dt><dd>A quorum signs yes, after seeing the payee's name and address.</dd></div><div><dt>Release</dt><dd>Anyone releases it. The pot goes only to the locked payee, and the discount is shared with everyone.</dd></div></dl></div>`, back);
+    <dl class="rows stack glass"><div><dt>Pay</dt><dd>Everyone signs a payment of one share into a pot nobody holds.</dd></div><div><dt>Bid</dt><dd>Need money now? Bid a discount. The biggest wins. Or let Sovereign's agent bid for you, up to a cap you sign.</dd></div><div><dt>Close</dt><dd>Anyone closes the auction. The winner's payee is locked.</dd></div><div><dt>Approve</dt><dd>A quorum signs yes, after seeing the payee's name and address.</dd></div><div><dt>Release</dt><dd>Anyone releases it. The pot goes only to the locked payee, and the discount is shared with everyone who paid that round.</dd></div></dl>
+    <dl class="rows stack glass"><div><dt>Skip a round, lose your turn</dt><dd>Only members who paid every round can take a pot. Miss one and you can't win in that circle, but you still get your refund if it dissolves.</dd></div><div><dt>The bidding agent</dt><dd>Sign a mandate with a cap and an expiry. The agent outbids others for you by 1% of the pot at a time, never past your cap. It can only bid: it can never move money, approve, or change your payee. One signature stops it.</dd></div><div><dt>The secretary</dt><dd>Our second agent closes auctions, releases approved pots and pays out, so a circle keeps moving. Anyone may do these steps; the rules decide the result.</dd></div></dl></div>`, back);
   const demo = mountFlowDemo(sh.body.querySelector("#how-ring")!, sh.body.querySelector("#how-cap")!, sh.body.querySelector("#how-dots")!);
   const obs = new MutationObserver(() => {
     if (!sh.body.querySelector("#how-ring")) {
@@ -1194,6 +1434,7 @@ function securityInto(sh: Sheet, back?: () => void) {
   sh.show(`<div class="info"><h2>Who can move the pot?</h2><div class="who glass">
     ${row(false, "The organiser", "Opens the circle and earns a capped fee from discounts. No owner, no admin, no upgrade.")}
     ${row(false, "Our relayer", "Only submits your signatures and pays the gas. Change any detail and the signature fails.")}
+    ${row(false, "Sovereign's bidding agent", "Can only bid for members who signed a mandate, up to each one's cap, until it expires. One signature stops it.")}
     ${row(false, "A thief with your key", "A payee change waits, every member sees it, and you cancel it with one signature.")}
     ${row(true, "The locked payee, after a quorum", "The payee is fixed when the auction closes. Members approve, then anyone releases to it.")}
     </div><p class="lead">Try it: in a circle, open <b>Your moves</b> and request a payee change. Every member sees the warning until it takes effect, and one signature cancels it.</p></div>`, back);
@@ -1204,8 +1445,10 @@ function proofInto(sh: Sheet, back?: () => void) {
   sh.show(`<div class="info"><h2>Proof on chain</h2><dl class="rows glass">
     <div><dt>Factory</dt><dd>${a(`${NET.explorer}/address/${NET.factory}`, short(NET.factory))}</dd></div>
     <div><dt>Circle code</dt><dd>${a(`${NET.explorer}/address/${NET.implementation}`, short(NET.implementation))}</dd></div>
+    <div><dt>Bidding agent</dt><dd>${a(`${NET.explorer}/address/${NET.agent}`, short(NET.agent))}</dd></div>
+    <div><dt>v1 factory (history)</dt><dd>${a(`${NET.explorer}/address/${NET.factoryV1}`, short(NET.factoryV1))}</dd></div>
     ${saved.current ? `<div><dt>Your circle</dt><dd>${a(`${NET.explorer}/address/${saved.current}`, short(saved.current))}</dd></div>` : ""}
-    <div><dt>Tests</dt><dd>${a("https://github.com/nikhil-pn/sovereign/tree/main/test", "52 Foundry tests")}</dd></div>
+    <div><dt>Tests</dt><dd>${a("https://github.com/nikhil-pn/sovereign/tree/main/test", "69 Foundry tests")}</dd></div>
     <div><dt>Live circles</dt><dd>${a(`${SITE}/live`, "sovereign.exprmnts.fun/live")}</dd></div>
     <div><dt>Every claim</dt><dd>${a(`${SITE}/proof`, "sovereign.exprmnts.fun/proof")}</dd></div>
     </dl></div>`, back);
@@ -1235,6 +1478,19 @@ document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
   const act = t.closest<HTMLElement>("[data-act]");
   if (act) return actions[act.dataset.act!]?.();
+  const cap = t.closest<HTMLElement>("[data-cap]");
+  if (cap) {
+    const step = bidStep();
+    capVal = clamp(capVal + BigInt(Number(cap.dataset.cap)) * step, step < capMax() ? step : capMax(), capMax());
+    showCap();
+    return;
+  }
+  const exp = t.closest<HTMLElement>("[data-exp]");
+  if (exp) {
+    expPick = exp.dataset.exp as typeof expPick;
+    if (snap) drawAgent(snap);
+    return;
+  }
   const bid = t.closest<HTMLElement>("[data-bid]");
   if (bid) {
     bidVal = clamp(bidVal + BigInt(Number(bid.dataset.bid)) * bidStep(), bidFloor(), bidMax());

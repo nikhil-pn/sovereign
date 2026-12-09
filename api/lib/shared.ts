@@ -13,7 +13,8 @@ export type Res = {
 };
 
 export { AGENT, ALL_FACTORIES, aevum, FACTORY, TUSD8, VERSION };
-export const publicClient = createPublicClient({ chain: aevum, transport: http(undefined, { retryCount: 3 }) });
+// 8 s per try and 2 retries: a dead RPC answers 503 RPC_BUSY in under ~30 s, inside a serverless time limit.
+export const publicClient = createPublicClient({ chain: aevum, transport: http(undefined, { timeout: 8_000, retryCount: 2 }) });
 
 // Anvil's well-known public test keys: refuse them on a real network.
 const PUBLIC_TEST_KEYS = new Set([

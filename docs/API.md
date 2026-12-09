@@ -8,8 +8,10 @@ Errors are `{ "error": "<plain-language message for the user>", "code": "<SHORT_
 
 ## `POST /api/relay`
 
-Submit one signed action. The relayer only ever calls the functions below, only on the Sovereign factory or on a
-circle that `factory.isCircle(circle)` confirms, and simulates every call before sending it.
+Submit one signed action. The relayer only ever calls the functions below, only on the current Sovereign factory
+(v2, `0x578c…72B6`) or on a circle that `isCircle(circle)` confirms on that factory or an earlier one (v1,
+`0xc81C…c898`, listed under `previous` in `deployments/aevum.json`), and simulates every call before sending it.
+New circles open on the v2 factory only. A v1 circle has no mandate functions, so those simply fail its simulation.
 
 ```json
 { "target": "0x<circle or factory>", "fn": "<function name>", "args": [ ... ] }
@@ -56,7 +58,15 @@ Error codes from `/api/relay` (the `error` text is written for the member and sh
 | 503 | `LOW_GAS` | the relayer holds under 0.002 tQDAY |
 | 503 | `DAILY_CAP` | the relayer reached `RELAY_DAILY_GAS_CAP_WEI` for the day (UTC) |
 | 503 | `NOT_CONFIGURED` | `RELAYER_PRIVATE_KEY` is missing or is a public test key |
+| 503 | `RPC_BUSY` | the Aevum RPC did not answer in time (8 s a try, 2 retries). Before sending: nothing was sent, try again. After a send that timed out even when retried: the action may still go through, so check the circle in a minute |
 | 500 | `INTERNAL` | anything unexpected (logged on the server) |
+
+**Retries.** The relayer signs each transaction itself, so it knows the hash before sending
+(`scripts/lib/send.ts`). If the RPC times out, it sends the *same* signed transaction once more: it cannot land
+twice, and if the first one did arrive the node says so and that hash is returned. If the nonce was taken
+("nonce too low", "replacement transaction underpriced", e.g. two requests at once), it signs again with a fresh
+pending nonce, once. The secretary bot and the bidding agent send through the same helper and wait at most 60 s for a
+receipt.
 
 | `fn` | `target` | `args` (in order) | Signed by the member |
 |---|---|---|---|
@@ -70,12 +80,36 @@ Error codes from `/api/relay` (the `error` text is written for the member and sh
 | `requestPayeeChangeWithSig` | circle | `[member, payout, payeeName, deadline, sig]` | EIP-712 `ChangePayee` |
 | `cancelPayeeChangeWithSig` | circle | `[member, deadline, sig]` | EIP-712 `CancelPayeeChange` |
 | `leaveWithSig` | circle | `[member, deadline, sig]` | EIP-712 `Leave` |
+| `setBidMandateWithSig` | circle (v2) | `[member, {agent, maxDiscount, expiresAt}, deadline, sig]` | EIP-712 `BidMandate { member, agent, maxDiscount, expiresAt, nonce, deadline }` |
+| `revokeBidMandateWithSig` | circle (v2) | `[member, deadline, sig]` | EIP-712 `RevokeBidMandate { member, nonce, deadline }` |
 | `closeAuction`, `release`, `cancelUnfilled`, `dissolve` | circle | `[]` | nothing (anyone may call; the rules decide) |
 | `collect`, `withdrawFor` | circle | `[member]` | nothing (money only moves along the member's own fixed path) |
 
 `params` for `createCircleWithSig` is the `SovereignCircle.Params` struct as an object:
 `{ token, share, size, joinWindow, roundLength, graceLength, payeeDelay, maxDiscountBps, feeBps, quorumBps, securityBps, name }`
-(`token` is ignored and forced to tUSD8 by the factory; send the tUSD8 address).
+(`token` is ignored and forced to tUSD8 by the factory; send the tUSD8 address). v2 requires `payeeDelay` ≥ 3600
+(1 hour); the app and scripts use `securityBps` 10000 (a winner's whole remaining dues are held back as security).
+
+**Join nonce (v2).** `joinNonce` now includes `leftCount(member)`, so a member who left can join again. Read it from
+the circle (`joinNonce(member, payout, payeeName)`) or compute it with `joinNonce(circle, member, payout, name, left)`
+in `scripts/lib/sign.ts` (`left` = `leftCount(member)`, `0n` for anyone who never left; `null` for a v1 circle).
+
+### Bid mandates (v2): a member's bidding agent
+
+A member can let an agent bid for them, like a proxy bid on eBay. They sign `BidMandate` (circle domain) naming the
+agent, a cap `maxDiscount` (tUSD8 units, at most the circle's `maxDiscount()`), and `expiresAt` (unix seconds). The
+`nonce` is `circle.nonces(member)`. The relayer submits it with `setBidMandateWithSig`; the short-window rule applies
+to the signature's `deadline` only, since a mandate may last the whole circle. `mandateOf(member)` returns
+`{ agent, expiresAt, active, maxDiscount }`.
+
+The agent then calls `agentBid(member, discount)` itself. That call is **not** relayed (`400 NOT_ALLOWED`): the circle
+only accepts it from the named agent, before expiry, with `discount` ≤ the cap, from a member who `isEligible` (paid
+every round so far, has not won), and above the best bid. Sovereign's own agent is `0x3149…439f` (in
+`deployments/aevum.json` as `agent`, run by the secretary bot, `bot/agent.ts`): for each live mandate naming it, it
+bids 0 if nobody has bid, else the best bid plus one step (`max(1, pot / 100)`), never past the cap. Two mandates
+therefore outbid each other until the lower cap is reached. A member stops it at once with `revokeBidMandateWithSig`.
+In practice circles the bot gives one demo member a mandate (cap 15% of the pot, always below the circle's limit),
+so a visitor has a rival to outbid.
 
 Circle EIP-712 domain: `{ name: "Sovereign", version: "1", chainId: 44005, verifyingContract: <circle> }`.
 tUSD8 domain: `{ name: "tUSD8", version: "2", chainId: 44005, verifyingContract: 0x4565…3483 }`.
@@ -125,8 +159,12 @@ curl -s https://app.sovereign.exprmnts.fun/api/health
 ```json
 {
   "ok": true,
-  "block": "3864358",
-  "factory": "0xc81C215C64A5145067f56DD461Cb058f05A7c898",
+  "version": "v2",
+  "block": "5308175",
+  "factory": "0x578caD8b205a9d7C005A5b881146D7205fd172B6",
+  "previousFactories": ["0xc81C215C64A5145067f56DD461Cb058f05A7c898"],
+  "agent": "0x31497cF442d889078D0e79212254eb648643439f",
+  "agentGas": "0.05",
   "relayer": "0x…",
   "relayerGas": "0.4182",
   "faucet": "0x…",
@@ -137,11 +175,15 @@ curl -s https://app.sovereign.exprmnts.fun/api/health
 | Field | Type | Meaning |
 |---|---|---|
 | `ok` | boolean | `true` when both `RELAYER_PRIVATE_KEY` and `FAUCET_PRIVATE_KEY` are set and valid |
+| `version` | string | the contract version new circles get (`"v2"`) |
 | `block` | decimal string | latest Aevum block number the function saw |
-| `factory` | address | the factory the relayer accepts (`deployments/aevum.json`, or `SOVEREIGN_FACTORY`) |
+| `factory` | address | the factory new circles open on (`deployments/aevum.json`, or `SOVEREIGN_FACTORY`) |
+| `previousFactories` | address[] | earlier factories whose circles the relayer still accepts |
+| `agent` | address | Sovereign's bidding agent, the address members name in a `BidMandate` |
+| `agentGas` | decimal string | the agent's balance **in tQDAY** |
 | `relayer` | address or `null` | the relayer's address; `null` if its key is not set |
 | `relayerGas` | decimal string or `null` | the relayer's balance **in tQDAY** (not wei), e.g. `"0.4182"` |
 | `faucet` | address or `null` | the faucet's address; `null` if its key is not set |
 | `faucetUsd8` | decimal string or `null` | the faucet's balance **in tUSD8** (not units), e.g. `"4.2"` |
 
-The example numbers are illustrative. Errors: `500 INTERNAL` if the RPC cannot be read.
+The example numbers are illustrative. Errors: `503 RPC_BUSY` if the RPC does not answer in time.

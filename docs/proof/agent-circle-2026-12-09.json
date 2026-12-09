@@ -1,0 +1,686 @@
+{
+  "title": "Sovereign v2: a live circle with bid mandates and the bidding agent",
+  "network": "QDay Aevum testnet (chain 44005)",
+  "startedAt": "2026-12-09T20:10:27.112Z",
+  "finishedAt": "2026-12-09T20:19:51.215Z",
+  "factory": "0x578caD8b205a9d7C005A5b881146D7205fd172B6",
+  "circle": "0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05",
+  "circleExplorer": "https://explorer-test.qday.info/address/0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05",
+  "params": {
+    "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "share": "10000",
+    "size": 3,
+    "joinWindow": 3600,
+    "roundLength": 150,
+    "graceLength": 900,
+    "payeeDelay": 3600,
+    "maxDiscountBps": 3000,
+    "feeBps": 100,
+    "quorumBps": 6000,
+    "securityBps": 10000,
+    "name": "Agent proof 2026-12-09"
+  },
+  "relayer": "0x7acbff7b1691F869BFDc13266c729c69da27dDea",
+  "agent": "0x31497cF442d889078D0e79212254eb648643439f",
+  "members": [
+    {
+      "name": "Ah Ming",
+      "address": "0x54466718580ddd61f4F5192b2eA5365f2a8cdD7f"
+    },
+    {
+      "name": "Kitty",
+      "address": "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a"
+    },
+    {
+      "name": "Wing",
+      "address": "0x9e628F1E80fee6d168dE1C7E7521731E909Eac1f"
+    }
+  ],
+  "mandates": {
+    "Ah Ming": "1500",
+    "Kitty": "3000"
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "winner": "Kitty",
+      "discount": "1500",
+      "payTo": "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a"
+    },
+    {
+      "round": 2,
+      "winner": "Ah Ming",
+      "discount": "0",
+      "payTo": "0x54466718580ddd61f4F5192b2eA5365f2a8cdD7f"
+    },
+    {
+      "round": 3,
+      "winner": "Wing",
+      "discount": "0",
+      "payTo": "0x9e628F1E80fee6d168dE1C7E7521731E909Eac1f"
+    }
+  ],
+  "summary": {
+    "transactions": 33,
+    "byRelayer": 26,
+    "byAgent": 7,
+    "byMembers": 0,
+    "agentBids": 7,
+    "refusalsProvenBySimulation": 8,
+    "relayerGasSpent": "0.004053741",
+    "agentGasSpent": "0.000496153",
+    "membersAfter": {
+      "Ah Ming": {
+        "nonce": 0,
+        "tQDAY": "0",
+        "netTusd8": "0.0007 tUSD8"
+      },
+      "Kitty": {
+        "nonce": 0,
+        "tQDAY": "0",
+        "netTusd8": "-0.0011 tUSD8"
+      },
+      "Wing": {
+        "nonce": 0,
+        "tQDAY": "0",
+        "netTusd8": "0.0004 tUSD8"
+      }
+    }
+  },
+  "how": "Every transaction below was sent by the relayer key through api/relay.ts (called in-process, same code as the app's /api/relay) or by the bidding agent key (agentBid, bot/agent.ts). Members only signed messages: each ends with nonce 0 and 0 tQDAY. Refusals were proven with eth_call simulation; none was sent.",
+  "transactions": [
+    {
+      "n": 1,
+      "round": 0,
+      "step": "Ah Ming opens \"Agent proof 2026-12-09\" by signature (3 members, 0.01 tUSD8 a round, 150 s rounds)",
+      "fn": "createCircleWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x1fae97ecd9a0bde81e1dbb57381cc8d360563186201e5d0e174b60f20192e51d",
+      "block": "5308809",
+      "status": "success",
+      "gasUsed": "327822",
+      "explorer": "https://explorer-test.qday.info/tx/0x1fae97ecd9a0bde81e1dbb57381cc8d360563186201e5d0e174b60f20192e51d"
+    },
+    {
+      "n": 2,
+      "round": 0,
+      "step": "Ah Ming joins by signature (pledge = round 1 share)",
+      "fn": "joinWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x3fb2b32a393030e488f371d0f9d58ddc487863d2ddc252e4268421b720da2de3",
+      "block": "5308815",
+      "status": "success",
+      "gasUsed": "349852",
+      "explorer": "https://explorer-test.qday.info/tx/0x3fb2b32a393030e488f371d0f9d58ddc487863d2ddc252e4268421b720da2de3"
+    },
+    {
+      "n": 3,
+      "round": 0,
+      "step": "Kitty joins by signature (pledge = round 1 share)",
+      "fn": "joinWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x58bf6733407d24810668d21643e3700d699ad5273094b7a57208568d2fde3978",
+      "block": "5308820",
+      "status": "success",
+      "gasUsed": "278640",
+      "explorer": "https://explorer-test.qday.info/tx/0x58bf6733407d24810668d21643e3700d699ad5273094b7a57208568d2fde3978"
+    },
+    {
+      "n": 4,
+      "round": 0,
+      "step": "Ah Ming gives the agent a mandate by signature: bid for me up to 0.0015 tUSD8",
+      "fn": "setBidMandateWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xa41ae1cdfd0871317b5ad4794a241df1834c32ed5a724d6d9a054a7859f7e8e8",
+      "block": "5308826",
+      "status": "success",
+      "gasUsed": "111536",
+      "explorer": "https://explorer-test.qday.info/tx/0xa41ae1cdfd0871317b5ad4794a241df1834c32ed5a724d6d9a054a7859f7e8e8"
+    },
+    {
+      "n": 5,
+      "round": 0,
+      "step": "Kitty gives the agent a mandate by signature: bid for me up to 0.003 tUSD8",
+      "fn": "setBidMandateWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xe5fdefdf307eb4f8c134c0aff5d41f6f210deda709c0bb340971d6d57392b27e",
+      "block": "5308831",
+      "status": "success",
+      "gasUsed": "111536",
+      "explorer": "https://explorer-test.qday.info/tx/0xe5fdefdf307eb4f8c134c0aff5d41f6f210deda709c0bb340971d6d57392b27e"
+    },
+    {
+      "n": 6,
+      "round": 0,
+      "step": "Wing joins by signature (pledge = round 1 share)",
+      "fn": "joinWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xcf4a51b5b2b92219682f2a194efcb5aacaa5e9e9afdfe0602aa63e58f6b5e444",
+      "block": "5308837",
+      "status": "success",
+      "gasUsed": "347075",
+      "explorer": "https://explorer-test.qday.info/tx/0xcf4a51b5b2b92219682f2a194efcb5aacaa5e9e9afdfe0602aa63e58f6b5e444"
+    },
+    {
+      "n": 7,
+      "round": 1,
+      "step": "agent bids 0 tUSD8 for Ah Ming (cap 0.0015 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0x0bec2a9dce413472792d6dbf0c26d4f24c35372477c04fb9cf5db7864825df67",
+      "block": "5308843",
+      "status": "success",
+      "gasUsed": "78619",
+      "explorer": "https://explorer-test.qday.info/tx/0x0bec2a9dce413472792d6dbf0c26d4f24c35372477c04fb9cf5db7864825df67"
+    },
+    {
+      "n": 8,
+      "round": 1,
+      "step": "agent bids 0.0003 tUSD8 for Kitty (cap 0.003 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0xd918a3d06d01eb000655a0a93e5bd60a772dd1a0c9c29d07ff6a591057448751",
+      "block": "5308848",
+      "status": "success",
+      "gasUsed": "81463",
+      "explorer": "https://explorer-test.qday.info/tx/0xd918a3d06d01eb000655a0a93e5bd60a772dd1a0c9c29d07ff6a591057448751"
+    },
+    {
+      "n": 9,
+      "round": 1,
+      "step": "agent bids 0.0006 tUSD8 for Ah Ming (cap 0.0015 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0x7131f0e6ab80a23c73dbc1c28fcd8008849bf07fbe8442e3e759cd575b03e298",
+      "block": "5308853",
+      "status": "success",
+      "gasUsed": "64363",
+      "explorer": "https://explorer-test.qday.info/tx/0x7131f0e6ab80a23c73dbc1c28fcd8008849bf07fbe8442e3e759cd575b03e298"
+    },
+    {
+      "n": 10,
+      "round": 1,
+      "step": "agent bids 0.0009 tUSD8 for Kitty (cap 0.003 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0xf3c2f9a542ed32885b88a1e44c25b12bd6f352a9675f8011bdc7ac923f35e795",
+      "block": "5308859",
+      "status": "success",
+      "gasUsed": "64363",
+      "explorer": "https://explorer-test.qday.info/tx/0xf3c2f9a542ed32885b88a1e44c25b12bd6f352a9675f8011bdc7ac923f35e795"
+    },
+    {
+      "n": 11,
+      "round": 1,
+      "step": "agent bids 0.0012 tUSD8 for Ah Ming (cap 0.0015 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0x295f74b934ba935cf5659eb6175ad7b0c3741a9b799309bbb489b403c8fb28be",
+      "block": "5308864",
+      "status": "success",
+      "gasUsed": "64363",
+      "explorer": "https://explorer-test.qday.info/tx/0x295f74b934ba935cf5659eb6175ad7b0c3741a9b799309bbb489b403c8fb28be"
+    },
+    {
+      "n": 12,
+      "round": 1,
+      "step": "agent bids 0.0015 tUSD8 for Kitty (cap 0.003 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0xbba5fb7828405c0b612dbd4a97a4421f07f4c1f75d05bdef09bac8df925a1f15",
+      "block": "5308869",
+      "status": "success",
+      "gasUsed": "64363",
+      "explorer": "https://explorer-test.qday.info/tx/0xbba5fb7828405c0b612dbd4a97a4421f07f4c1f75d05bdef09bac8df925a1f15"
+    },
+    {
+      "n": 13,
+      "round": 1,
+      "step": "close round 1 (anyone may; the rules pick the winner)",
+      "fn": "closeAuction",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x8c0e61fedb66107bd398e619f690d2a5b9ef9908cf9fb4c3c69b2266510de4c7",
+      "block": "5308990",
+      "status": "success",
+      "gasUsed": "173908",
+      "explorer": "https://explorer-test.qday.info/tx/0x8c0e61fedb66107bd398e619f690d2a5b9ef9908cf9fb4c3c69b2266510de4c7"
+    },
+    {
+      "n": 14,
+      "round": 1,
+      "step": "Ah Ming approves the round 1 release by signature",
+      "fn": "approveReleaseWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x44646465c9531b0bc35b74835dfcd2d3c9a54289aac98d5e6a3d78c095052654",
+      "block": "5308996",
+      "status": "success",
+      "gasUsed": "75986",
+      "explorer": "https://explorer-test.qday.info/tx/0x44646465c9531b0bc35b74835dfcd2d3c9a54289aac98d5e6a3d78c095052654"
+    },
+    {
+      "n": 15,
+      "round": 1,
+      "step": "Wing approves the round 1 release by signature",
+      "fn": "approveReleaseWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xe4739acff6f204d8cd2e2d8d3911c3bc9b8685e84e0cf8034f256c4171238e0a",
+      "block": "5309001",
+      "status": "success",
+      "gasUsed": "93086",
+      "explorer": "https://explorer-test.qday.info/tx/0xe4739acff6f204d8cd2e2d8d3911c3bc9b8685e84e0cf8034f256c4171238e0a"
+    },
+    {
+      "n": 16,
+      "round": 1,
+      "step": "release round 1 to Kitty's locked payee",
+      "fn": "release",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x324be3f6ecab7f6541bb271e66435f0b5e97666acbffd6fa327110acae1915b4",
+      "block": "5309006",
+      "status": "success",
+      "gasUsed": "297082",
+      "explorer": "https://explorer-test.qday.info/tx/0x324be3f6ecab7f6541bb271e66435f0b5e97666acbffd6fa327110acae1915b4"
+    },
+    {
+      "n": 17,
+      "round": 2,
+      "step": "Ah Ming pays round 2 by signature",
+      "fn": "payWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xeb24b4fa42e967b36d9e1110b4add7f82bdeebffc8ea273155705fe1f28a271d",
+      "block": "5309012",
+      "status": "success",
+      "gasUsed": "167170",
+      "explorer": "https://explorer-test.qday.info/tx/0xeb24b4fa42e967b36d9e1110b4add7f82bdeebffc8ea273155705fe1f28a271d"
+    },
+    {
+      "n": 18,
+      "round": 2,
+      "step": "Wing pays round 2 by signature",
+      "fn": "payWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x079e2a039ce2c2bc710c4b9dc973ee965e13a107f471236a9ff645d274d75ea2",
+      "block": "5309017",
+      "status": "success",
+      "gasUsed": "150062",
+      "explorer": "https://explorer-test.qday.info/tx/0x079e2a039ce2c2bc710c4b9dc973ee965e13a107f471236a9ff645d274d75ea2"
+    },
+    {
+      "n": 19,
+      "round": 2,
+      "step": "agent bids 0 tUSD8 for Ah Ming (cap 0.0015 tUSD8)",
+      "fn": "agentBid",
+      "sender": "agent",
+      "from": "0x31497cf442d889078d0e79212254eb648643439f",
+      "hash": "0x9cda2512a51e049fcae0f352c1051adff1e8824bb40a488695ba6fc320297d27",
+      "block": "5309023",
+      "status": "success",
+      "gasUsed": "78619",
+      "explorer": "https://explorer-test.qday.info/tx/0x9cda2512a51e049fcae0f352c1051adff1e8824bb40a488695ba6fc320297d27"
+    },
+    {
+      "n": 20,
+      "round": 2,
+      "step": "Ah Ming revokes his mandate by signature",
+      "fn": "revokeBidMandateWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x837384acc69f70cb5e6f4ba805671034c9d14e80bbd89c47bd29c8033b5deef5",
+      "block": "5309030",
+      "status": "success",
+      "gasUsed": "47610",
+      "explorer": "https://explorer-test.qday.info/tx/0x837384acc69f70cb5e6f4ba805671034c9d14e80bbd89c47bd29c8033b5deef5"
+    },
+    {
+      "n": 21,
+      "round": 2,
+      "step": "close round 2 (anyone may; the rules pick the winner)",
+      "fn": "closeAuction",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x2a31d9428913bddcb2ff0ca92f44ed39990159589b75f4305402b459de2cb491",
+      "block": "5309158",
+      "status": "success",
+      "gasUsed": "201899",
+      "explorer": "https://explorer-test.qday.info/tx/0x2a31d9428913bddcb2ff0ca92f44ed39990159589b75f4305402b459de2cb491"
+    },
+    {
+      "n": 22,
+      "round": 2,
+      "step": "Ah Ming approves the round 2 release by signature",
+      "fn": "approveReleaseWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x98a1a02a27b32fb7f878e50658c8bf71817221e9d5bd4b1c4ea0f27df5b6f0a3",
+      "block": "5309163",
+      "status": "success",
+      "gasUsed": "75986",
+      "explorer": "https://explorer-test.qday.info/tx/0x98a1a02a27b32fb7f878e50658c8bf71817221e9d5bd4b1c4ea0f27df5b6f0a3"
+    },
+    {
+      "n": 23,
+      "round": 2,
+      "step": "Wing approves the round 2 release by signature",
+      "fn": "approveReleaseWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xabc075060563702de8dca8cc7a1423c9a42070529e6aa9642cbb597d53d535ee",
+      "block": "5309169",
+      "status": "success",
+      "gasUsed": "75974",
+      "explorer": "https://explorer-test.qday.info/tx/0xabc075060563702de8dca8cc7a1423c9a42070529e6aa9642cbb597d53d535ee"
+    },
+    {
+      "n": 24,
+      "round": 2,
+      "step": "release round 2 to Ah Ming's locked payee",
+      "fn": "release",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xee67e2c319d40dc745c41302040f244101c098913cdc33c6f1890084d002efd3",
+      "block": "5309174",
+      "status": "success",
+      "gasUsed": "160410",
+      "explorer": "https://explorer-test.qday.info/tx/0xee67e2c319d40dc745c41302040f244101c098913cdc33c6f1890084d002efd3"
+    },
+    {
+      "n": 25,
+      "round": 3,
+      "step": "Ah Ming pays round 3 by signature",
+      "fn": "payWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x9f14a48622e3f6f32cf756f3748cf9866fe2b78439987154cc59b74cf970a6d9",
+      "block": "5309179",
+      "status": "success",
+      "gasUsed": "167170",
+      "explorer": "https://explorer-test.qday.info/tx/0x9f14a48622e3f6f32cf756f3748cf9866fe2b78439987154cc59b74cf970a6d9"
+    },
+    {
+      "n": 26,
+      "round": 3,
+      "step": "Wing pays round 3 by signature",
+      "fn": "payWithAuthorization",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x1c4cd6c54198118a5fbeea463aab5990c516a9742a19a77f1cf01faab525b850",
+      "block": "5309185",
+      "status": "success",
+      "gasUsed": "150062",
+      "explorer": "https://explorer-test.qday.info/tx/0x1c4cd6c54198118a5fbeea463aab5990c516a9742a19a77f1cf01faab525b850"
+    },
+    {
+      "n": 27,
+      "round": 3,
+      "step": "close round 3 (anyone may; the rules pick the winner)",
+      "fn": "closeAuction",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x67c4479a5f6dea8fc30255e51adeddac33fa5705f6cca71731df2a69d3275aa2",
+      "block": "5309327",
+      "status": "success",
+      "gasUsed": "210115",
+      "explorer": "https://explorer-test.qday.info/tx/0x67c4479a5f6dea8fc30255e51adeddac33fa5705f6cca71731df2a69d3275aa2"
+    },
+    {
+      "n": 28,
+      "round": 3,
+      "step": "Ah Ming approves the round 3 release by signature",
+      "fn": "approveReleaseWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x3778b28143f36e87d6613f012f89c899890db43b054a1aaabd6c86c09c48569c",
+      "block": "5309332",
+      "status": "success",
+      "gasUsed": "75974",
+      "explorer": "https://explorer-test.qday.info/tx/0x3778b28143f36e87d6613f012f89c899890db43b054a1aaabd6c86c09c48569c"
+    },
+    {
+      "n": 29,
+      "round": 3,
+      "step": "Wing approves the round 3 release by signature",
+      "fn": "approveReleaseWithSig",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x788566a23d6d93dc2bd657f6acdfde3663df2f6ad62c6860664c5eaa04db2d84",
+      "block": "5309338",
+      "status": "success",
+      "gasUsed": "75986",
+      "explorer": "https://explorer-test.qday.info/tx/0x788566a23d6d93dc2bd657f6acdfde3663df2f6ad62c6860664c5eaa04db2d84"
+    },
+    {
+      "n": 30,
+      "round": 3,
+      "step": "release round 3 to Wing's locked payee",
+      "fn": "release",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xa53f9c4403e1a042de6897c9975010f727cec3047b7bd20534d550a53bfd6925",
+      "block": "5309343",
+      "status": "success",
+      "gasUsed": "107612",
+      "explorer": "https://explorer-test.qday.info/tx/0xa53f9c4403e1a042de6897c9975010f727cec3047b7bd20534d550a53bfd6925"
+    },
+    {
+      "n": 31,
+      "round": 4,
+      "step": "pay out Ah Ming's dividends and security (0.0104 tUSD8) to their payee",
+      "fn": "withdrawFor",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x84bb86cd209a9ecb6321e64efc483a472116b6fb09b1641a5911bcfaf78152b9",
+      "block": "5309348",
+      "status": "success",
+      "gasUsed": "75912",
+      "explorer": "https://explorer-test.qday.info/tx/0x84bb86cd209a9ecb6321e64efc483a472116b6fb09b1641a5911bcfaf78152b9"
+    },
+    {
+      "n": 32,
+      "round": 4,
+      "step": "pay out Kitty's dividends and security (0.0004 tUSD8) to their payee",
+      "fn": "withdrawFor",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0xa6f095d232cf5f839f3b0c296f4f34d63a4ef9f05b0c04c59f06097a1908fa8f",
+      "block": "5309353",
+      "status": "success",
+      "gasUsed": "77331",
+      "explorer": "https://explorer-test.qday.info/tx/0xa6f095d232cf5f839f3b0c296f4f34d63a4ef9f05b0c04c59f06097a1908fa8f"
+    },
+    {
+      "n": 33,
+      "round": 4,
+      "step": "pay out Wing's dividends and security (0.0004 tUSD8) to their payee",
+      "fn": "withdrawFor",
+      "sender": "relayer",
+      "from": "0x7acbff7b1691f869bfdc13266c729c69da27ddea",
+      "hash": "0x79a793feb3489a96a80ed6d6c47f44ac5e62dba77a4edd90a5b6a758a5260af3",
+      "block": "5309359",
+      "status": "success",
+      "gasUsed": "67945",
+      "explorer": "https://explorer-test.qday.info/tx/0x79a793feb3489a96a80ed6d6c47f44ac5e62dba77a4edd90a5b6a758a5260af3"
+    }
+  ],
+  "refusals": [
+    {
+      "round": 0,
+      "what": "a relayer raises Ah Ming's signed cap from 0.0015 to 0.009 (tampered mandate)",
+      "fn": "setBidMandateWithSig",
+      "caller": "relayer",
+      "args": [
+        "0x54466718580ddd61f4F5192b2eA5365f2a8cdD7f",
+        {
+          "agent": "0x31497cF442d889078D0e79212254eb648643439f",
+          "maxDiscount": "9000",
+          "expiresAt": "1796853792"
+        },
+        "1796848842",
+        "0xe1c7792c30ea75de8a4988c1facaa5355accb88a9b66dd9c62d564be33c23e920d79eb0f153704af254c8f93c0d7234f8c112b09e6752d7267f9c0a2759ab4681b"
+      ],
+      "revert": "BadSignature",
+      "revertArgs": []
+    },
+    {
+      "round": 0,
+      "what": "Ah Ming's mandate submitted for Kitty (signature of another member)",
+      "fn": "setBidMandateWithSig",
+      "caller": "relayer",
+      "args": [
+        "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a",
+        {
+          "agent": "0x31497cF442d889078D0e79212254eb648643439f",
+          "maxDiscount": "1500",
+          "expiresAt": "1796853792"
+        },
+        "1796848842",
+        "0xe1c7792c30ea75de8a4988c1facaa5355accb88a9b66dd9c62d564be33c23e920d79eb0f153704af254c8f93c0d7234f8c112b09e6752d7267f9c0a2759ab4681b"
+      ],
+      "revert": "BadSignature",
+      "revertArgs": []
+    },
+    {
+      "round": 1,
+      "what": "the relayer (not the named agent) tries to bid for Kitty",
+      "fn": "agentBid",
+      "caller": "relayer",
+      "args": [
+        "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a",
+        "100"
+      ],
+      "revert": "NotAgent",
+      "revertArgs": [
+        "0x7acbff7b1691F869BFDc13266c729c69da27dDea"
+      ]
+    },
+    {
+      "round": 1,
+      "what": "the agent tries 0.0018 tUSD8 for Ah Ming, over his cap",
+      "fn": "agentBid",
+      "caller": "agent",
+      "args": [
+        "0x54466718580ddd61f4F5192b2eA5365f2a8cdD7f",
+        "1800"
+      ],
+      "revert": "OverMandate",
+      "revertArgs": [
+        "1800",
+        "1500"
+      ]
+    },
+    {
+      "round": 2,
+      "what": "Wing bids before paying round 2 (has not paid every round)",
+      "fn": "bidWithSig",
+      "caller": "relayer",
+      "args": [
+        "0x9e628F1E80fee6d168dE1C7E7521731E909Eac1f",
+        "0",
+        "1796849030",
+        "0x5aae5b39e2e24f3c7cddc47a691838cca4eee8368eaf9fb261eb7f81f5dfe1b30c0dfd7a1693d8b62e2b1b24af2ac054a5ba0a7c42baa3b40d9a8a66602c279f1c"
+      ],
+      "revert": "NotEligible",
+      "revertArgs": [
+        "0x9e628F1E80fee6d168dE1C7E7521731E909Eac1f"
+      ]
+    },
+    {
+      "round": 2,
+      "what": "Kitty (won round 1) bids again",
+      "fn": "bidWithSig",
+      "caller": "relayer",
+      "args": [
+        "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a",
+        "0",
+        "1796849030",
+        "0x1ad6517cf04e55df9cda7a16b34748c7857f298b7d2533e703a7c6d780868f6026f957d16a34e10bf4e95236868b330b89ac848527bfd6ac978f91be8fc782711b"
+      ],
+      "revert": "NotEligible",
+      "revertArgs": [
+        "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a"
+      ]
+    },
+    {
+      "round": 2,
+      "what": "the agent bids for Kitty (mandate still active, but she cannot win again)",
+      "fn": "agentBid",
+      "caller": "agent",
+      "args": [
+        "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a",
+        "0"
+      ],
+      "revert": "NotEligible",
+      "revertArgs": [
+        "0xcD9d57216f22202bA3BBf6efE74c03Cf91bc100a"
+      ]
+    },
+    {
+      "round": 2,
+      "what": "the agent bids for Ah Ming after he revoked",
+      "fn": "agentBid",
+      "caller": "agent",
+      "args": [
+        "0x54466718580ddd61f4F5192b2eA5365f2a8cdD7f",
+        "300"
+      ],
+      "revert": "NotAgent",
+      "revertArgs": [
+        "0x31497cF442d889078D0e79212254eb648643439f"
+      ]
+    }
+  ],
+  "membersBefore": {
+    "Ah Ming": {
+      "usd8": "1621565",
+      "gas": "0",
+      "nonce": 0
+    },
+    "Kitty": {
+      "usd8": "1261568",
+      "gas": "0",
+      "nonce": 0
+    },
+    "Wing": {
+      "usd8": "1539999",
+      "gas": "0",
+      "nonce": 0
+    }
+  },
+  "membersAfter": {
+    "Ah Ming": {
+      "usd8": "1622265",
+      "gas": "0",
+      "nonce": 0,
+      "net": "0.0007 tUSD8"
+    },
+    "Kitty": {
+      "usd8": "1260468",
+      "gas": "0",
+      "nonce": 0,
+      "net": "-0.0011 tUSD8"
+    },
+    "Wing": {
+      "usd8": "1540399",
+      "gas": "0",
+      "nonce": 0,
+      "net": "0.0004 tUSD8"
+    }
+  }
+}

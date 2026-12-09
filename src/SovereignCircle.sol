@@ -23,6 +23,11 @@ import {IStablecoin} from "./interfaces/IStablecoin.sol";
 /// - Joining is a pledge: the first share is paid on joining. If the circle is not full by `joinBy`,
 ///   anyone can cancel it and every pledge goes back.
 /// - If a round stalls, anyone can dissolve the circle and the money left goes back pro rata.
+/// - Only a member who has paid every round so far can win, and a round's dividend goes only to the
+///   members who paid that round, so skipping a payment never pays.
+/// - A member can hand a bidding agent a mandate: a key that may only bid for them, up to a capped
+///   discount, until it expires. It can never pay, approve, move money, change the payee or leave.
+///   One call or signature revokes it at once.
 contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     // ---------------------------------------------------------------- limits
 
@@ -34,6 +39,8 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     uint16 public constant MAX_FEE_BPS = 500;
     /// @notice Display names are 1 to 32 bytes.
     uint256 public constant MAX_NAME_BYTES = 32;
+    /// @notice A payee change waits at least an hour, so members have time to see it and object.
+    uint32 public constant MIN_PAYEE_DELAY = 1 hours;
 
     // ---------------------------------------------------------------- signed actions (EIP-712)
 
@@ -51,6 +58,11 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     bytes32 public constant CANCEL_PAYEE_TYPEHASH =
         keccak256("CancelPayeeChange(address member,uint256 nonce,uint256 deadline)");
     bytes32 public constant LEAVE_TYPEHASH = keccak256("Leave(address member,uint256 nonce,uint256 deadline)");
+    bytes32 public constant MANDATE_TYPEHASH = keccak256(
+        "BidMandate(address member,address agent,uint256 maxDiscount,uint256 expiresAt,uint256 nonce,uint256 deadline)"
+    );
+    bytes32 public constant REVOKE_MANDATE_TYPEHASH =
+        keccak256("RevokeBidMandate(address member,uint256 nonce,uint256 deadline)");
 
     /// @dev Tags that bind an EIP-3009 authorization to one action in this circle.
     bytes32 private constant JOIN_TAG = keccak256("SOVEREIGN-JOIN-V1");
@@ -111,6 +123,15 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         bool active;
     }
 
+    /// @notice What a member's agent may do: bid for them up to `maxDiscount`, until `expiresAt`.
+    /// Nothing else.
+    struct Mandate {
+        address agent;
+        uint64 expiresAt;
+        bool active;
+        uint256 maxDiscount;
+    }
+
     /// @notice An EIP-3009 ReceiveWithAuthorization signature (value is always `share`, `to` this circle).
     struct Authorization {
         uint256 validAfter;
@@ -153,6 +174,9 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     mapping(address => uint256) public onTimeRounds;
     mapping(address => Payee) internal _payees;
     mapping(address => StandingOrder) internal _orders;
+    mapping(address => Mandate) internal _mandates;
+    /// @notice How many times an address has left this circle; part of the join nonce so it can rejoin.
+    mapping(address => uint256) public leftCount;
 
     uint256 public totalClaimable;
     uint256 public totalSecurity;
@@ -202,6 +226,10 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     error JoinWindowOpen();
     error JoinWindowClosed();
     error TokenCallFailed();
+    error NotAgent(address caller);
+    error MandateExpired(address member);
+    error OverMandate(uint256 discount, uint256 max);
+    error BadMandate();
 
     // ---------------------------------------------------------------- events
 
@@ -231,6 +259,9 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     event Completed();
     event StandingOrderSet(address indexed member, uint16 maxRounds, uint64 expiresAt);
     event StandingOrderRevoked(address indexed member);
+    event MandateSet(address indexed member, address indexed agent, uint256 maxDiscount, uint64 expiresAt);
+    event MandateRevoked(address indexed member);
+    event AgentBid(uint256 indexed round, address indexed member, address indexed agent, uint256 discount);
     event PayeeChangeRequested(address indexed member, address payout, string payeeName, uint64 effectiveAt);
     event PayeeChangeCancelled(address indexed member);
     event PayeeChanged(address indexed member, address payout, string payeeName);
@@ -264,7 +295,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         if (p.joinWindow < 60) revert BadParams(3);
         if (p.roundLength < 60) revert BadParams(4);
         if (p.graceLength < 60) revert BadParams(5);
-        if (p.payeeDelay < 60) revert BadParams(6);
+        if (p.payeeDelay < MIN_PAYEE_DELAY) revert BadParams(6);
         if (p.maxDiscountBps > MAX_DISCOUNT_CAP_BPS) revert BadParams(7);
         if (p.feeBps > MAX_FEE_BPS) revert BadParams(8);
         if (p.quorumBps <= 5000 || p.quorumBps > 10000) revert BadParams(9);
@@ -288,14 +319,23 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         emit CircleOpened(organiser_, p.token, p.share, p.size, joinBy, p.name);
     }
 
+    // The modifiers call shared functions so their checks are not copied into every function.
     modifier inPhase(Phase expected) {
-        if (phase != expected) revert WrongPhase(expected, phase);
+        _inPhase(expected);
         _;
     }
 
     modifier onlyMember(address account) {
-        if (!isMember[account]) revert NotMember(account);
+        _onlyMember(account);
         _;
+    }
+
+    function _inPhase(Phase expected) private view {
+        if (phase != expected) revert WrongPhase(expected, phase);
+    }
+
+    function _onlyMember(address account) private view {
+        if (!isMember[account]) revert NotMember(account);
     }
 
     // ---------------------------------------------------------------- views
@@ -314,7 +354,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     }
 
     /// @notice The pot when everyone pays.
-    function chitAmount() public view returns (uint256) {
+    function chitAmount() internal view returns (uint256) {
         return share * size;
     }
 
@@ -350,6 +390,16 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         return _orders[m];
     }
 
+    /// @notice True if `m` may take this round's pot: a member who has not won yet and has paid every
+    /// round so far, this one included. Missing a round means you cannot win any later round.
+    function isEligible(address m) public view returns (bool) {
+        return isMember[m] && !hasWon[m] && onTimeRounds[m] == currentRound && currentRound != 0;
+    }
+
+    function mandateOf(address m) external view returns (Mandate memory) {
+        return _mandates[m];
+    }
+
     /// @notice True if `collect(m)` would succeed now (ignoring the member's token balance).
     function canCollect(address m) public view returns (bool) {
         if (phase != Phase.Running || !isMember[m]) return false;
@@ -363,7 +413,9 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     /// @notice The EIP-3009 nonce `member` signs to join with `payout` and `payeeName`. It binds the
     /// signature to this circle and to those exact details, so a relayer cannot change them.
     function joinNonce(address member, address payout, string calldata payeeName) public view returns (bytes32) {
-        return keccak256(abi.encode(JOIN_TAG, address(this), member, payout, keccak256(bytes(payeeName))));
+        return keccak256(
+            abi.encode(JOIN_TAG, address(this), member, payout, keccak256(bytes(payeeName)), leftCount[member])
+        );
     }
 
     /// @notice The EIP-3009 nonce `member` signs to pay round `r` of this circle.
@@ -446,6 +498,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         }
         _members.pop();
         isMember[m] = false;
+        leftCount[m] += 1;
         paid[1][m] = false;
         onTimeRounds[m] -= 1;
         _rounds[1].collected -= share;
@@ -454,6 +507,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         (address to,) = payeeOf(m);
         delete _payees[m];
         delete _orders[m];
+        delete _mandates[m];
         emit Left(m, refund);
         _push(to, refund);
     }
@@ -587,6 +641,86 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         emit StandingOrderRevoked(m);
     }
 
+    // ---------------------------------------------------------------- agent mandates
+
+    // Mandates are set by signature only (members are gasless); see `setBidMandateWithSig`.
+    // A member's agent may only bid, up to the cap, until the expiry; it can never pay, approve, move
+    // money, change the payee or leave. A new mandate replaces the old one.
+
+    /// @notice The terms of a mandate, as the member signs them.
+    struct MandateTerms {
+        address agent;
+        uint256 maxDiscount;
+        uint64 expiresAt;
+    }
+
+    /// @notice Gasless mandate: the member signs it (EIP-712) and anyone submits it.
+    function setBidMandateWithSig(address member, MandateTerms calldata t, uint256 deadline, bytes calldata sig)
+        external
+        onlyMember(member)
+    {
+        _checkSig(member, _mandateHash(member, t, deadline), deadline, sig);
+        _setMandate(member, t.agent, t.maxDiscount, t.expiresAt);
+    }
+
+    function _mandateHash(address member, MandateTerms calldata t, uint256 deadline) internal returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                MANDATE_TYPEHASH,
+                member,
+                t.agent,
+                t.maxDiscount,
+                t.expiresAt,
+                _useNonce(member),
+                deadline
+            )
+        );
+    }
+
+    function _setMandate(address m, address agent, uint256 maxDiscount_, uint64 expiresAt) internal {
+        if (agent == address(0) || agent == m || expiresAt <= block.timestamp || maxDiscount_ > maxDiscount()) {
+            revert BadMandate();
+        }
+        _mandates[m] = Mandate({agent: agent, expiresAt: expiresAt, active: true, maxDiscount: maxDiscount_});
+        emit MandateSet(m, agent, maxDiscount_, expiresAt);
+    }
+
+    /// @notice Stop your agent at once.
+    function revokeBidMandate() external onlyMember(msg.sender) {
+        _revokeMandate(msg.sender);
+    }
+
+    function revokeBidMandateWithSig(address member, uint256 deadline, bytes calldata sig)
+        external
+        onlyMember(member)
+    {
+        _checkSig(
+            member, keccak256(abi.encode(REVOKE_MANDATE_TYPEHASH, member, _useNonce(member), deadline)), deadline, sig
+        );
+        _revokeMandate(member);
+    }
+
+    function _revokeMandate(address m) internal {
+        _mandates[m].active = false;
+        emit MandateRevoked(m);
+    }
+
+    /// @dev Reverts unless the caller is `member`'s agent with a live mandate.
+    function _agentOf(address member) internal view returns (Mandate storage md) {
+        md = _mandates[member];
+        if (!md.active || msg.sender != md.agent) revert NotAgent(msg.sender);
+        if (block.timestamp > md.expiresAt) revert MandateExpired(member);
+    }
+
+    /// @notice The agent bids for `member`. The circle checks the mandate: the right agent, not
+    /// expired or revoked, and a discount no higher than the member's cap.
+    function agentBid(address member, uint256 discount) external inPhase(Phase.Running) onlyMember(member) {
+        Mandate storage md = _agentOf(member);
+        if (discount > md.maxDiscount) revert OverMandate(discount, md.maxDiscount);
+        _bid(member, discount);
+        emit AgentBid(currentRound, member, msg.sender, discount);
+    }
+
     // ---------------------------------------------------------------- payee lock
 
     /// @notice Ask to change where your pot and refunds go. It takes effect after `payeeDelay`, and
@@ -690,7 +824,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         uint256 r = currentRound;
         Round storage rd = _rounds[r];
         if (rd.closed || block.timestamp > rd.bidEnd) revert TooLate(r);
-        if (hasWon[m] || !paid[r][m]) revert NotEligible(m);
+        if (!isEligible(m)) revert NotEligible(m);
         uint256 cap = maxDiscount();
         if (discount > cap) revert DiscountTooHigh(discount, cap);
         if (rd.bestBidder != address(0) && discount <= rd.bestDiscount) {
@@ -730,7 +864,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         if (winner == address(0)) {
             for (uint256 i; i < n; ++i) {
                 address m = _members[i];
-                if (!hasWon[m] && paid[r][m]) {
+                if (isEligible(m)) {
                     winner = m;
                     break;
                 }
@@ -820,7 +954,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
             security[winner] += held;
             totalSecurity += held;
         }
-        _shareDividend(dividend, winner);
+        _shareDividend(r, dividend, winner);
 
         emit Released(r, winner, rd.payTo, payout, rd.discount, fee, held);
         if (r == size) {
@@ -834,14 +968,21 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
         if (fee != 0) _push(organiser, fee);
     }
 
-    function _shareDividend(uint256 dividend, address winner) internal {
+    /// @dev The dividend goes only to members who paid round `r` (the winner always did); a member
+    /// who skipped the round gets nothing from it.
+    function _shareDividend(uint256 r, uint256 dividend, address winner) internal {
         if (dividend == 0) return;
         uint256 n = _members.length;
-        uint256 each = dividend / n;
+        uint256 payers;
         for (uint256 i; i < n; ++i) {
-            claimable[_members[i]] += each;
+            if (paid[r][_members[i]]) ++payers;
         }
-        claimable[winner] += dividend - each * n;
+        uint256 each = dividend / payers;
+        for (uint256 i; i < n; ++i) {
+            address m = _members[i];
+            if (paid[r][m]) claimable[m] += each;
+        }
+        claimable[winner] += dividend - each * payers;
         totalClaimable += dividend;
     }
 
@@ -856,7 +997,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
     }
 
     /// @notice What a member put in minus what they took out (never below zero).
-    function netContribution(address m) public view returns (uint256) {
+    function netContribution(address m) internal view returns (uint256) {
         uint256 inAmt = paidIn[m];
         uint256 outAmt = paidOut[m];
         return inAmt > outAmt ? inAmt - outAmt : 0;
@@ -864,7 +1005,7 @@ contract SovereignCircle is EIP712, Nonces, ReentrancyGuard {
 
     /// @notice A member's refund: the whole pledge if the circle was cancelled, a pro-rata share of
     /// what is left if it was dissolved.
-    function refundShare(address m) public view returns (uint256) {
+    function refundShare(address m) internal view returns (uint256) {
         if (refunded[m]) return 0;
         if (phase == Phase.Cancelled) return paidIn[m];
         if (phase != Phase.Dissolved || refundBase == 0) return 0;

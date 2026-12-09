@@ -1,5 +1,5 @@
 // The live feed: the circles' on-chain events from the last couple of hours, newest first.
-import { CONFIG, learn, who } from "./config.js";
+import { CONFIG, PEOPLE, learn, who } from "./config.js";
 import * as chain from "./chain.js";
 
 const T = {
@@ -22,7 +22,13 @@ const T = {
   "0x04eb21b0cc801791f7f8922dd34c5b678afa0f16c229bb91698cbe9d681d190e": "PayeeChanged",
   "0xb37a8cc4997a2227209cbc21cca5aed1ad899167118926c0257d4e422cfb6ea2": "StandingOrderSet",
   "0x10fbbec4225309e413cdb67b7d92e9f5d0eb0b0e94a78f0ab8f0d33a67036880": "StandingOrderRevoked",
+  "0xae20e960edce06df9c42a35959c1fc3fa30656037d0d99c615309f112cff4426": "AgentBid",
+  "0x54438100e07368e3b8feb52d98601193a6c484e747314ed20b1795ebad07de52": "MandateSet",
+  "0x0ff1ffd3c5bdc2f8fc42a1fcd18103aea3d03ac2c63c4e8ad0e6958f97e725d7": "MandateRevoked",
 };
+/** Steps anyone may take; when our secretary bot sent the transaction, the line says so. */
+const SECRETARY = Object.keys(PEOPLE).find((a) => PEOPLE[a] === "The secretary");
+const BY_ANYONE = new Set(["AuctionClosed", "Released", "Withdrawn", "Dissolved", "Cancelled", "Paid"]);
 
 /** Small line icons for the feed (SVG, drawn in the text colour). */
 const svg = (d) => `<svg width="16" height="16" viewBox="0 0 24 24" style="fill:none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -82,9 +88,21 @@ function describe(name, log, names, quorum) {
       return [how === 2 ? ICON.repeat : ICON.in, "", how === 3 ? `${poss(topicAddr(t[2])).replace(/^your/, "Your")} ${usd(w(d, 0))} pledge counts for round 1` : `${who(topicAddr(t[2]))} paid ${usd(w(d, 0))}`, `${HOW[how] ?? "paid"} · ${rd(topicNum(t[1]))}`];
     }
     case "Bid": return [ICON.bid, "", `${who(topicAddr(t[2]))} bid a ${usd(w(d, 0))} discount`, `signed, no gas · ${rd(topicNum(t[1]))}`];
-    case "AuctionClosed": return [ICON.gavel, "", `Auction closed: ${who(topicAddr(t[2]))} wins the ${usd(w(d, 2))} pot`, `${usd(w(d, 1))} discount · payee locked · ${rd(topicNum(t[1]))}`];
+    case "AuctionClosed": {
+      const winner = who(topicAddr(t[2]));
+      const disc = w(d, 1);
+      return [ICON.gavel, "", `Auction closed: ${winner} ${winner === "You" ? "win" : "wins"} the ${usd(w(d, 2))} pot`, `${disc > 0n ? `${usd(disc)} discount` : "no bids, the earliest eligible member"} · payee locked · ${rd(topicNum(t[1]))}`];
+    }
     case "Approved": return [ICON.ok, "", `${who(topicAddr(t[2]))} approved the release`, `${Number(w(d, 0))} of ${quorum} needed · ${rd(topicNum(t[1]))}`];
-    case "Released": return [ICON.out, "release", `${usd(w(d, 1))} paid to ${poss(topicAddr(t[2]))} locked payee`, `${usd(w(d, 2) - w(d, 3))} shared with members, ${usd(w(d, 4))} held as security · ${rd(topicNum(t[1]))}`];
+    case "Released": {
+      const shared = w(d, 2) - w(d, 3);
+      const held = w(d, 4);
+      const parts = [shared > 0n ? `${usd(shared)} shared with payers` : "", held > 0n ? `${usd(held)} held as security` : ""].filter(Boolean);
+      return [ICON.out, "release", `${usd(w(d, 1))} paid to ${poss(topicAddr(t[2]))} locked payee`, `${parts.length ? `${parts.join(", ")} · ` : ""}${rd(topicNum(t[1]))}`];
+    }
+    case "AgentBid": return [ICON.bid, "", `Agent bid for ${who(topicAddr(t[2])) === "You" ? "you" : who(topicAddr(t[2]))}: ${usd(w(d, 0))}`, `inside the member's signed cap · ${rd(topicNum(t[1]))}`];
+    case "MandateSet": return [ICON.bid, "", `${who(topicAddr(t[1]))} let the agent bid for ${who(topicAddr(t[1])) === "You" ? "you" : "them"}`, `up to ${usd(w(d, 0))}, until ${time(Number(w(d, 1)))} · it can only bid · ${circle}`];
+    case "MandateRevoked": return [ICON.stop, "", `${who(topicAddr(t[1]))} stopped the bidding agent`, circle];
     case "Joined": return [ICON.plus, "", `${who(topicAddr(t[1]))} joined with a pledge`, `payee ${dataString(d, 2)} · ${circle}`];
     case "Left": return [ICON.minus, "", `${who(topicAddr(t[1]))} left and got ${usd(w(d, 0))} back`, circle];
     case "RoundStarted": return [ICON.round, "", `Round ${topicNum(t[1])} started`, `bidding until ${time(Number(w(d, 1)))} · ${circle}`];
@@ -118,23 +136,43 @@ export async function renderFeed(circles, quorum, target = "feed", limit = 40) {
   if (!seenBy.has(target)) seenBy.set(target, { seen: new Set(), first: true });
   const mem = seenBy.get(target);
   const names = Object.fromEntries(circles.map((c) => [c.address.toLowerCase(), c.name]));
-  const logs = await chain.recentLogs(circles.map((c) => c.address));
+  // The last couple of hours first; if that holds fewer than 10 events, look further back (and remember how far).
+  const want = Math.min(limit, 10);
+  let logs = [];
+  // Only the site's live feed looks back (about a day at most); the app's feeds poll every few seconds and stay shallow.
+  for (const chunks of (target === "feed" ? [8, 24, 96] : [8]).filter((n) => n >= (mem.chunks ?? 8))) {
+    logs = await chain.recentLogs(circles.map((c) => c.address), chunks);
+    mem.chunks = chunks;
+    if (logs.filter((l) => T[l.topics[0]]).length >= want) break;
+  }
   // Learn the names members chose before describing anything.
   for (const log of logs) if (T[log.topics[0]] === "Joined") learn(topicAddr(log.topics[1]), dataString(log.data, 2));
+  // An agent's bid logs Bid and AgentBid in one transaction: show one line, "Agent bid for Kitty: $0.02".
+  const agentTx = new Set(logs.filter((l) => T[l.topics[0]] === "AgentBid").map((l) => l.transactionHash));
   const items = [];
   for (const log of logs) {
     const name = T[log.topics[0]];
+    if (name === "Bid" && agentTx.has(log.transactionHash)) continue;
     const line = name && describe(name, log, names, quorum);
-    if (line) items.push({ key: log.transactionHash + log.logIndex, block: Number(BigInt(log.blockNumber)), idx: Number(BigInt(log.logIndex)), tx: log.transactionHash, line });
+    if (line) items.push({ key: log.transactionHash + log.logIndex, name, log, block: Number(BigInt(log.blockNumber)), idx: Number(BigInt(log.logIndex)), tx: log.transactionHash, line });
   }
   items.sort((a, b) => b.block - a.block || b.idx - a.idx);
   const top = items.slice(0, limit);
-  const withTime = await Promise.all(top.map(async (it) => ({ ...it, ts: await chain.blockTime(it.block) })));
+  const withTime = await Promise.all(
+    top.map(async (it) => {
+      const ts = await chain.blockTime(it.block);
+      if (BY_ANYONE.has(it.name)) {
+        const from = await chain.txSender(it.tx).catch(() => "");
+        if (from && from.toLowerCase() === SECRETARY && (it.name !== "Paid" || Number(w(it.log.data, 1)) === 2)) it.line = [...it.line.slice(0, 3), `by the secretary (agent) · ${it.line[3]}`];
+      }
+      return { ...it, ts };
+    }),
+  );
 
   const ul = document.getElementById(target);
   if (!ul) return;
   if (!withTime.length) {
-    ul.innerHTML = '<li class="empty">No transactions in the last couple of hours yet.</li>';
+    ul.innerHTML = `<li class="empty">${target === "feed" ? "No transactions in the last day." : "No transactions in the last couple of hours yet."}</li>`;
     return;
   }
   ul.replaceChildren(

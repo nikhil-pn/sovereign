@@ -19,8 +19,11 @@ Circles are EIP-1167 clones, so the explorer's transaction counter on the factor
 ## 1. A whole circle, live (2026-11-22 21:16 UTC)
 
 Circle [`0xa6E05d1b8464ac07A701a4AE899E26D68B6F6831`](https://explorer-test.qday.info/address/0xa6E05d1b8464ac07A701a4AE899E26D68B6F6831): 3 members (Ah Ming, Kitty, Wing), 0.25 tUSD8 a round, 75-second rounds
-for the demo. **The members hold no tQDAY at all: every one of their actions is a signature that our relayer submitted.**
-Produced by `npx tsx scripts/demo-circle.ts`.
+for the demo. **The members hold no tQDAY at all: every one of their actions is a signature that another key submitted.**
+Produced by `npx tsx scripts/demo-circle.ts`. In this first run the submitting key was the ops key
+`0x1b062F21511BA1807E9053A57b40c32fb4C31f8b` (the deployer, which also funds the starter faucet), and it opened the circle with
+plain `createCircle`, so it is also this circle's organiser. The [safety paths](#2-the-safety-paths-live-2026-11-22-2119-utc) were
+sent by the gas-only relayer `0x7acbff7b1691F869BFDc13266c729c69da27dDea`.
 
 | # | Step | Transaction |
 |---|---|---|

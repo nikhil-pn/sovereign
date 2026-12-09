@@ -72,9 +72,16 @@ function decodeAddressArray(hex) {
   return Array.from({ length: len }, (_, i) => addr(word(hex, off + 1 + i)));
 }
 
-/** Every circle the factory opened, oldest first. */
+/** Circles of the v1 factory, which the pages label "v1". Filled by circles(). */
+export const V1 = new Set();
+/** Every circle both factories opened, oldest first: v1's, then v2's. */
 export async function circles() {
-  return call(CONFIG.factory, SEL.circles).then(decodeAddressArray);
+  const [v1, v2] = await Promise.all([
+    call(CONFIG.factoryV1, SEL.circles).then(decodeAddressArray).catch(() => []),
+    call(CONFIG.factory, SEL.circles).then(decodeAddressArray),
+  ]);
+  for (const c of v1) V1.add(c.toLowerCase());
+  return [...v1, ...v2];
 }
 
 export async function circleInfo(c) {
@@ -88,7 +95,8 @@ export async function circleInfo(c) {
     call(c, SEL.organiser).then((h) => addr(word(h, 0))),
     call(c, SEL.joinBy).then((h) => Number(uint(word(h, 0)))),
   ]);
-  return { address: c, name, share, size, currentRound, phase, memberCount, organiser, joinBy, practice: name.startsWith("Practice · ") };
+  const v1 = V1.has(c.toLowerCase());
+  return { address: c, name: v1 ? `${name} · v1` : name, v1, share, size, currentRound, phase, memberCount, organiser, joinBy, practice: name.startsWith("Practice · ") };
 }
 
 export async function round(c, r) {
@@ -127,6 +135,13 @@ export async function payeeOf(c, member) {
 
 /** How many transactions an address has ever sent. 0 means it never paid gas: everything it did was relayed. */
 export const txCount = async (a) => Number(BigInt(await rpc("eth_getTransactionCount", [a, "latest"])));
+
+const senders = new Map();
+/** Who sent a transaction (cached): lets the feed say when our secretary bot took a step anyone may take. */
+export async function txSender(hash) {
+  if (!senders.has(hash)) senders.set(hash, rpc("eth_getTransactionByHash", [hash]).then((t) => t?.from ?? ""));
+  return senders.get(hash);
+}
 
 export const blockNumber = async () => Number(BigInt(await rpc("eth_blockNumber", [])));
 

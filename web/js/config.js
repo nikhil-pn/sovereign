@@ -3,12 +3,15 @@ export const CONFIG = {
   rpc: "https://rpc-test.qday.info",
   explorer: "https://explorer-test.qday.info",
   chainId: 44005,
-  /** The current factory (gasless open). New circles open here. */
-  factory: "0xc81C215C64A5145067f56DD461Cb058f05A7c898",
-  /** Kept for code that reads two factories; there is one factory now. */
+  /** The current factory, v2 (10 Dec 2026): only members who paid every round can win, and bid mandates. */
+  factory: "0x578caD8b205a9d7C005A5b881146D7205fd172B6",
+  implementation: "0x26D8c7630A20838a3f004EE892DFeA0051CEa209",
+  /** The v1 factory (22 Nov 2026). Its circles stay on chain as history; the feed labels them "v1". */
   factoryV1: "0xc81C215C64A5145067f56DD461Cb058f05A7c898",
-  implementation: "0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922",
-  /** The block the factory was deployed in. */
+  implementationV1: "0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922",
+  /** Sovereign's bidding agent: members name it in a bid mandate. It holds gas only and can only call agentBid. */
+  agent: "0x31497cF442d889078D0e79212254eb648643439f",
+  /** The block the v1 factory was deployed in: logs are read from here. */
   firstBlock: 3863334,
   /** tUSD8, QDay's test dollar (6 decimals). */
   token: "0x456569838f1d43009A91ebA4263147Afd7233483",
@@ -27,6 +30,7 @@ export const PEOPLE = {
   "0x1b062f21511ba1807e9053a57b40c32fb4c31f8b": "The organiser",
   "0x3a09d54eab3f2235bc75f5f1f7c7593951d0533c": "The secretary",
   "0x7acbff7b1691f869bfdc13266c729c69da27ddea": "The relayer",
+  "0x31497cf442d889078d0e79212254eb648643439f": "The bidding agent",
 };
 /** The two bots that join every practice circle. */
 export const BOTS = ["0x54466718580ddd61f4f5192b2ea5365f2a8cdd7f", "0xcd9d57216f22202ba3bbf6efe74c03cf91bc100a"];

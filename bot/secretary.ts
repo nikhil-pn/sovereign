@@ -6,8 +6,14 @@
 //   - releases a pot once enough members approved (it always goes to the payee fixed at close)
 //   - pays out dividends, security and refunds to members' own payees when a circle ends
 //   - cancels circles that did not fill by their deadline, so pledges can be refunded
-//   - in practice circles (name starts with "Practice · "), plays two friendly demo members, Ah Ming and Kitty
+//   - in practice circles, plays two friendly demo members, Ah Ming and Kitty. A circle is practice only if its name
+//     starts with "Practice · " AND its rules match the app's practice template exactly (bot/practice.ts); the demo
+//     members join only circles of the current factory whose join deadline is at most an hour away, at most
+//     MAX_PRACTICE_ACTIVE at a time, and never below DEMO_FLOOR of their own balance (red-team review, 11 Dec)
 //   - runs Sovereign's bidding agent (bot/agent.ts) on v2 circles: proxy bids for members who gave it a mandate
+//
+// Each tick is time-boxed (TICK_BUDGET_MS, default 45 s): circles not reached are tended first on the next tick
+// (round-robin), so a flood of circles slows the bot down but cannot stall the ones queued behind it.
 //
 // It tends circles of the current factory and of earlier ones (deployments/aevum.json "previous"). One circle's
 // error never stops the others; a failed tick is retried on the next one. After 5 failed ticks in a row it alerts
@@ -21,12 +27,13 @@ import { execFile } from "node:child_process";
 import { type Address, type Hex, formatUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { circleAbi, factoryAbi } from "../scripts/lib/abi";
-import { AGENT, ALL_FACTORIES, FACTORY, publicClient, explorerTx } from "../scripts/lib/aevum";
+import { AGENT, ALL_FACTORIES, FACTORY, publicClient, explorerTx, TUSD8, tusd8Abi } from "../scripts/lib/aevum";
 import { loadKeys } from "../scripts/lib/keys";
 import { sendContractTx } from "../scripts/lib/send";
 import { actionTypes, circleDomain, payNonce, receiveTypes, tusd8Domain, vrs } from "../scripts/lib/sign";
 import { runAgent } from "./agent";
 import { STEWARD_ACCOUNT } from "./executor";
+import { joinReason, PRACTICE_PREFIX, templateReason } from "./practice";
 import { circleFacts, logLine, proposeMandate } from "./steward";
 
 const keys = loadKeys();
@@ -42,11 +49,24 @@ const RECEIPT_TIMEOUT_MS = 60_000;
 const ALERT_AFTER = 5; // failed ticks in a row
 const ALERT_EVERY_MS = 3600_000;
 const TICK_MS = Number(process.env.TICK_MS ?? 8000);
-const PRACTICE = "Practice · ";
+const TICK_BUDGET_MS = Number(process.env.TICK_BUDGET_MS ?? 45_000);
+const MAX_PRACTICE_ACTIVE = 3; // practice circles the demo members may be in at once (Forming or Running)
+const DEMO_FLOOR = 300_000n; // 0.3 tUSD8: a demo member never joins if paying the share would leave less
 const Phase = { Forming: 0, Running: 1, Completed: 2, Dissolved: 3, Cancelled: 4 } as const;
 
 const finished = new Set<string>(); // circles with nothing left to do
+const demoIn = new Map<string, number>(); // circles a demo member is in -> last seen phase
+let cursor = 0; // round-robin start for the next tick
+let warmed = false; // a full pass has run, so demoIn knows every circle the demo members are in
 const log = (m: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${m}`);
+const said = new Set<string>();
+/** Log a skip once (not every 8 seconds). */
+const sayOnce = (key: string, m: string) => {
+  if (said.has(key)) return;
+  if (said.size > 5000) said.clear();
+  said.add(key);
+  log(m);
+};
 
 type Round = { start: bigint; bidEnd: bigint; closedAt: bigint; bestBidder: Address; bestDiscount: bigint; collected: bigint; winner: Address; payTo: Address; discount: bigint; approvals: number; closed: boolean; released: boolean };
 
@@ -67,7 +87,7 @@ async function tx(label: string, c: Address, fn: string, args: readonly unknown[
   }
 }
 
-/** One pass over every circle. Returns false if the pass failed as a whole (the RPC was unreachable). */
+/** One pass over the circles, time-boxed. Returns false if the pass failed as a whole (the RPC was unreachable). */
 async function tick(): Promise<boolean> {
   let now: bigint;
   try {
@@ -76,61 +96,89 @@ async function tick(): Promise<boolean> {
     log(`! tick skipped, cannot read the latest block: ${short(e)}`);
     return false;
   }
-  let tended = 0;
-  let failed = 0;
+  const stopAt = Date.now() + TICK_BUDGET_MS;
   let factoryFailed = false;
+  const work: { c: Address; f: Address }[] = [];
   for (const f of FACTORIES) {
-    let circles: Address[];
     try {
-      circles = (await publicClient.readContract({ address: f, abi: factoryAbi, functionName: "circles" })) as Address[];
+      const circles = (await publicClient.readContract({ address: f, abi: factoryAbi, functionName: "circles" })) as Address[];
+      for (const c of circles) if (!finished.has(c)) work.push({ c, f });
     } catch (e) {
       log(`! factory ${f.slice(0, 8)}: ${short(e)}`);
       factoryFailed = true;
-      continue;
-    }
-    const v2 = f.toLowerCase() === FACTORY.toLowerCase();
-    for (const c of circles) {
-      if (finished.has(c)) continue;
-      tended++;
-      try {
-        await tend(c, now, v2);
-      } catch (e) {
-        failed++;
-        log(`! ${c}: ${short(e)}`);
-      }
     }
   }
+  const start = work.length ? cursor % work.length : 0;
+  let tended = 0;
+  let failed = 0;
+  for (let i = 0; i < work.length; i++) {
+    if (Date.now() > stopAt) {
+      log(`· tick time box (${TICK_BUDGET_MS / 1000}s): tended ${tended} of ${work.length} circles, the rest go first next tick`);
+      break;
+    }
+    const { c, f } = work[(start + i) % work.length];
+    tended++;
+    try {
+      await tend(c, now, f);
+    } catch (e) {
+      failed++;
+      log(`! ${c}: ${short(e)}`);
+    }
+  }
+  cursor = work.length ? (start + tended) % work.length : 0;
+  if (tended === work.length && !factoryFailed) warmed = true;
   return !factoryFailed && !(tended > 0 && failed === tended);
 }
 
 const short = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160);
 
-async function tend(c: Address, now: bigint, v2: boolean) {
-  const [phase, name, size, share, joinBy, members] = await Promise.all([
-    read<number>(c, "phase"), read<string>(c, "name"), read<number>(c, "size"), read<bigint>(c, "share"), read<bigint>(c, "joinBy"), read<Address[]>(c, "members"),
-  ]);
-  const practice = name.startsWith(PRACTICE);
+async function tend(c: Address, now: bigint, f: Address) {
+  const v2 = f.toLowerCase() === FACTORY.toLowerCase();
+  const [phase, name, members] = await Promise.all([read<number>(c, "phase"), read<string>(c, "name"), read<Address[]>(c, "members")]);
+  const hasDemo = demo.some((d) => members.includes(d.acct.address));
+  if (hasDemo) demoIn.set(c, phase);
+  // practice = a practice name AND the practice template's rules (a name alone is bait: see bot/practice.ts)
+  // (only while it can still take money: a finished circle is just paid out)
+  const open = phase === Phase.Forming || phase === Phase.Running;
+  const why = !open || !name.startsWith(PRACTICE_PREFIX) ? "not an open practice circle" : await templateReason(c, name).catch((e) => `rules unreadable: ${short(e)}`);
+  const practice = why === null;
+  if (open && !practice && hasDemo && name.startsWith(PRACTICE_PREFIX)) sayOnce(`np:${c}`, `· demo members will not pay or approve in "${name}" (${c.slice(0, 10)}): ${why}`);
 
   if (phase === Phase.Forming) {
+    const joinBy = await read<bigint>(c, "joinBy");
     if (now > joinBy) return void (await tx(`cancel unfilled "${name}"`, c, "cancelUnfilled"));
-    if (practice) {
-      for (const d of demo) {
-        if (members.length >= size) break;
-        if (members.includes(d.acct.address) || !(members.length > 0)) continue; // wait for the visitor to join first
-        const validBefore = now + 1800n;
-        // the circle's own view gives the right nonce for v1 and v2 (v2 adds leftCount)
-        const nonce = await read<Hex>(c, "joinNonce", [d.acct.address, d.acct.address, d.name]);
-        const sig = await d.acct.signTypedData({
-          domain: tusd8Domain(), types: receiveTypes, primaryType: "ReceiveWithAuthorization",
-          message: { from: d.acct.address, to: c, value: share, validAfter: 0n, validBefore, nonce },
-        });
-        if (await tx(`${d.name} joins practice "${name}"`, c, "joinWithAuthorization", [d.acct.address, d.name, d.acct.address, { validAfter: 0n, validBefore, ...vrs(sig) }])) members.push(d.acct.address);
+    if (!name.startsWith(PRACTICE_PREFIX) || !(members.length > 0)) return; // wait for the visitor to join first
+    const skip = why ?? joinReason(f, joinBy, now);
+    if (skip) return sayOnce(`nj:${c}`, `· demo members will not join "${name}" (${c.slice(0, 10)}): ${skip}`);
+    if (!warmed) return; // count the demo members' circles on one full pass before joining new ones
+    const [size, share] = await Promise.all([read<number>(c, "size"), read<bigint>(c, "share")]);
+    for (const d of demo) {
+      if (members.length >= size) break;
+      if (members.includes(d.acct.address)) continue;
+      const active = [...demoIn].filter(([k, ph]) => k !== c && ph <= Phase.Running).length;
+      if (!demoIn.has(c) && active >= MAX_PRACTICE_ACTIVE) return sayOnce(`cap:${c}`, `· demo members will not join "${name}" (${c.slice(0, 10)}): already in ${active} practice circles (limit ${MAX_PRACTICE_ACTIVE})`);
+      const bal = (await publicClient.readContract({ address: TUSD8, abi: tusd8Abi, functionName: "balanceOf", args: [d.acct.address] })) as bigint;
+      if (bal < share + DEMO_FLOOR) {
+        sayOnce(`floor:${c}:${d.name}`, `· ${d.name} will not join "${name}": balance ${formatUnits(bal, 6)} tUSD8 would fall below the ${formatUnits(DEMO_FLOOR, 6)} floor`);
+        continue;
+      }
+      const validBefore = now + 1800n;
+      // the circle's own view gives the right nonce for v1 and v2 (v2 adds leftCount)
+      const nonce = await read<Hex>(c, "joinNonce", [d.acct.address, d.acct.address, d.name]);
+      const sig = await d.acct.signTypedData({
+        domain: tusd8Domain(), types: receiveTypes, primaryType: "ReceiveWithAuthorization",
+        message: { from: d.acct.address, to: c, value: share, validAfter: 0n, validBefore, nonce },
+      });
+      if (await tx(`${d.name} joins practice "${name}"`, c, "joinWithAuthorization", [d.acct.address, d.name, d.acct.address, { validAfter: 0n, validBefore, ...vrs(sig) }])) {
+        members.push(d.acct.address);
+        demoIn.set(c, Phase.Forming);
       }
     }
     return;
   }
 
   if (phase === Phase.Running) {
+    const [size, share] = await Promise.all([read<number>(c, "size"), read<bigint>(c, "share")]);
     const r = await read<bigint>(c, "currentRound");
     const rd = await read<Round>(c, "getRound", [r]);
 
@@ -162,7 +210,7 @@ async function tend(c: Address, now: bigint, v2: boolean) {
       // the bidding agent: proxy bids for members whose mandate names it
       if (v2 && agent) {
         try {
-          await runAgent(c, agent, { log, label: `"${name}"`, nameOf: (m) => demo.find((d) => d.acct.address === m)?.name ?? m.slice(0, 8) });
+          await runAgent(c, agent, { log, label: `"${name}"`, practice, nameOf: (m) => demo.find((d) => d.acct.address === m)?.name ?? m.slice(0, 8) });
         } catch (e) {
           log(`· agent skipped "${name}": ${short(e)}`);
         }
@@ -202,7 +250,10 @@ async function tend(c: Address, now: bigint, v2: boolean) {
       if (!(await tx(`pay out ${m.slice(0, 8)} from "${name}"`, c, "withdrawFor", [m]))) left = true;
     }
   }
-  if (!left) finished.add(c);
+  if (!left) {
+    finished.add(c);
+    demoIn.delete(c);
+  }
 }
 
 // ------------------------------------------------------------ practice rival

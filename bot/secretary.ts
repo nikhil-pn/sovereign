@@ -26,6 +26,7 @@ import { loadKeys } from "../scripts/lib/keys";
 import { sendContractTx } from "../scripts/lib/send";
 import { actionTypes, circleDomain, payNonce, receiveTypes, tusd8Domain, vrs } from "../scripts/lib/sign";
 import { runAgent } from "./agent";
+import { STEWARD_ACCOUNT } from "./executor";
 import { circleFacts, logLine, proposeMandate } from "./steward";
 
 const keys = loadKeys();
@@ -216,14 +217,15 @@ const GOALS: Record<string, string> = {
 };
 
 /** If no demo member in this practice circle has a live mandate for our agent, the first eligible one (Kitty, then
- * Ah Ming) asks the Steward for a mandate from their goal and signs it. */
+ * Ah Ming) asks the Steward for a mandate from their goal and signs it. The mandate names the Steward smart account when
+ * one is deployed (its session key can only bid), else the plain bidding agent key. */
 async function practiceMandate(c: Address, name: string, members: Address[], share: bigint, size: number, now: bigint) {
   const ours = demo.filter((d) => members.includes(d.acct.address)).reverse(); // Kitty first
   const eligible: typeof ours = [];
   for (const d of ours) {
     if (!(await read<boolean>(c, "isEligible", [d.acct.address]))) continue;
     const md = await read<Mandate>(c, "mandateOf", [d.acct.address]);
-    if (md.active && md.agent.toLowerCase() === agent!.address.toLowerCase() && md.expiresAt > now) return; // already has a rival
+    if (md.active && md.agent.toLowerCase() === mandateAgent().toLowerCase() && md.expiresAt > now) return; // already has a rival
     eligible.push(d);
   }
   const d = eligible[0];
@@ -240,13 +242,15 @@ async function practiceMandate(c: Address, name: string, members: Address[], sha
   const nonce = await read<bigint>(c, "nonces", [d.acct.address]);
   const sig = await d.acct.signTypedData({
     domain: circleDomain(c), types: actionTypes, primaryType: "BidMandate",
-    message: { member: d.acct.address, agent: agent!.address, maxDiscount: cap, expiresAt, nonce, deadline },
+    message: { member: d.acct.address, agent: mandateAgent(), maxDiscount: cap, expiresAt, nonce, deadline },
   });
   const ok = await tx(`${d.name} gives the agent a mandate in "${name}" (Steward ${proposal.source}: cap ${formatUnits(cap, 6)} tUSD8, "${proposal.reason}")`, c, "setBidMandateWithSig", [
-    d.acct.address, { agent: agent!.address, maxDiscount: cap, expiresAt }, deadline, sig,
+    d.acct.address, { agent: mandateAgent(), maxDiscount: cap, expiresAt }, deadline, sig,
   ]);
   logLine({ kind: "mandate", at: new Date().toISOString(), circle: c, member: d.name, maxDiscount: cap.toString(), expiresAt: expiresAt.toString(), sent: ok });
 }
+
+const mandateAgent = (): Address => (STEWARD_ACCOUNT ?? agent!.address) as Address;
 
 // ------------------------------------------------------------ operator alerts
 

@@ -7,6 +7,7 @@
 **Bid for the pot. Nobody runs off with it.**
 
 A savings circle on QDay Aevum, in tUSD8: everyone pays in each round, and whoever bids the biggest discount takes the pot.<br />
+Agents pay and bid for members under limits the members sign; the contract refuses everything else.<br />
 Members only sign, never pay gas. The pot can only go to a named, locked payee. There is no owner and no admin key.
 
 **[Open the app](https://app.sovereign.exprmnts.fun)** · [Try a practice circle (no wallet)](https://app.sovereign.exprmnts.fun/?mode=demo) · [Website](https://sovereign.exprmnts.fun) · [On-chain proof](docs/PROOF.md) · [Verify it yourself](docs/VERIFY.md) · [Security](docs/SECURITY.md)
@@ -22,9 +23,11 @@ Members only sign, never pay gas. The pot can only go to a named, locked payee. 
 > **For judges: one minute.** The seven criteria, one line each with evidence: [JUDGE.md](JUDGE.md).
 > Sovereign is a bidding savings circle (a hui, a chit fund) where each circle is a contract with no owner: members pay a share
 > each round by signature, the biggest discount bid takes the pot, and the pot can only reach the winner's locked payee.
-> **The agent mandate:** a member signs "bid for me up to this cap, until this time", and the agent they name can then
-> only call `agentBid` for that member, never above the cap or after the expiry; one signature revokes it. The circle contract
-> enforces all of it, not the agent.
+> **In QDay's words: agents pay and bid for members under limits the members sign.** Two mandates, both enforced by the
+> circle contract, not by the agent. The **pay mandate** (a standing order): the secretary agent pays exactly one share a
+> round for the member, at most N rounds, until an expiry. The **bid mandate**: "bid for me up to this cap, until this time";
+> the agent they name can then only call `agentBid` for that member, never above the cap or after the expiry. One signature
+> revokes either. What each agent key can do, and the worst case if it is stolen: [JUDGE.md](JUDGE.md#what-each-agent-key-can-and-cannot-do).
 > **The model proposes, the contract decides.** The Steward (an LLM with no tools) turns a goal like "never give up more
 > than 10%" into a mandate the member reads and signs. It bids through an ERC-4337 smart account, sent through QDay's bundler,
 > whose session key can only call `bid`. Both agents are in QDay's ERC-8004 registry: the bidding agent is
@@ -35,6 +38,9 @@ Members only sign, never pay gas. The pot can only go to a named, locked payee. 
 > - The Steward account live: [circle `0x69d2…9Efd`](https://explorer-test.qday.info/address/0x69d20C8B4AdC0e817f54Be2d216a33f2C66F9Efd), 10 bids as UserOperations, 5 placed, 5 refused by the circle as `BidDenied` events, 3 more refused by the bundler before the chain ([table](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc))
 > - The plain agent live: [circle `0x2C06…be05`](https://explorer-test.qday.info/address/0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05), 33 transactions, 7 by the agent, 0 by members ([table](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc))
 > - All the proof: [221 testnet transactions](docs/PROOF.md) · check it yourself: [VERIFY.md](docs/VERIFY.md) · threat model: [SECURITY.md](docs/SECURITY.md) · read-only commands: [AGENTS.md](AGENTS.md)
+> - **Post-quantum path:** every EIP-712 action (bid, approval, mandate, standing order, payee change) is checked with
+>   OpenZeppelin's `SignatureChecker`, so a member that is a smart account signs through EIP-1271. When QDay ships ML-DSA
+>   accounts, they can use a circle with no contract change. Gasless EIP-3009 joins and payments still take `v, r, s` only. [Roadmap](#roadmap-to-mainnet)
 > - **Demo video: link coming.**
 
 ![The Sovereign website: "Bid for the pot. Nobody runs off with it.", with a live phone showing the proof circle](docs/images/hero.jpg)
@@ -61,10 +67,14 @@ Members only sign, never pay gas. The pot can only go to a named, locked payee. 
 - **Members only sign.** Joining, paying, bidding, approving, standing orders, bid mandates and payee changes are EIP-3009
   or EIP-712 signatures. Our relayer pays the gas and cannot change a single detail. Every member in [the proof](docs/PROOF.md)
   still holds 0 tQDAY and has never sent a transaction.
-- **An agent that can only bid, and only as far as you said.** A bid mandate names Sovereign's agent, a cap and an expiry.
-  The agent then proxy-bids for you, one step (1% of the pot) over the best bid, and the contract refuses anything past
-  the cap, after the expiry or after you revoke. It cannot pay, approve, change a payee or move money. In the app the
-  agent is the Steward: an ERC-4337 smart account whose session key can only call `bid`, sent through QDay's bundler.
+- **Agents pay and bid for members under limits the members sign.** A standing order is a pay mandate: the secretary
+  agent pays exactly one share a round for you, at most N rounds, until it expires, and you revoke it with one signature.
+  A bid mandate names an agent, a cap and an expiry: the agent proxy-bids for you, one step (1% of the pot) over the best
+  bid, and the contract refuses anything past the cap, after the expiry or after you revoke. The bidding agent cannot pay,
+  approve, change a payee or move money.
+- **The model proposes, the contract decides.** In the app the agent is the Steward: an LLM with no tools proposes your
+  mandate from a goal in plain words, you sign the exact numbers, and it bids through an ERC-4337 smart account whose
+  session key can only call `bid`, sent through QDay's bundler. 29 attacks on a live circle, 29 refused on chain, 0 wrong.
 - **Skipping a round never pays.** Only a member who paid every round so far can bid or take a pot, and a round's dividend
   goes only to the members who paid it.
 - **The pot goes only to a named, locked payee.** The payee is fixed when the auction closes. A change waits at least an
@@ -261,7 +271,7 @@ Where each piece is in the code, and where it runs on the testnet. Lines refer t
 | Criterion | Where to look |
 |---|---|
 | Innovation | **The model proposes, the contract decides:** the Steward turns a goal into a mandate the member signs, and bids through a smart account whose session key can only call `bid`. **An agent with hard limits:** a member delegates bidding, not money. The mandate (agent, cap, expiry) lives in the circle contract, which refuses every `agentBid` outside it; in the [live run](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc) two mandates proxy-bid against each other and the higher cap won. Under it, a bidding savings circle with no organiser custody: auction, dividend, held security and payee lock are contract rules. |
-| Safety and controls | The [arena](https://sovereign.exprmnts.fun/arena): 29 attacks sent as real transactions, 29 refused on chain, 0 wrong. Least privilege (relayer, secretary and agent hold only gas; the agent can call one function; the Steward's session key can sign one call, 30 times an hour, under a gas cap, until 17 Dec), expiry (1-hour signatures; mandates and standing orders expire), spend caps (mandate cap, one share a round, fee cap), revocation (mandates, orders, payee changes), audit trail (every move is an event). Threat model and review log: [SECURITY.md](docs/SECURITY.md). |
+| Safety and controls | The [arena](https://sovereign.exprmnts.fun/arena): 29 attacks sent as real transactions, 29 refused on chain, 0 wrong. Least privilege (relayer, secretary and agent hold only gas; the agent can call one function; the Steward's session key can sign one call, 30 times an hour, under a gas cap, until 9 Jan 2027), expiry (1-hour signatures; mandates and standing orders expire), spend caps (mandate cap, one share a round, fee cap), revocation (mandates, orders, payee changes), audit trail (every move is an event). Threat model and review log: [SECURITY.md](docs/SECURITY.md). |
 | Technical quality and platform integration | Gasless EIP-3009 + EIP-712 with a least-privilege relayer, EIP-1167 clones, Shanghai-checked bytecode that [matches the source byte for byte](docs/VERIFY.md); [88 tests + 1 fork test](#reproduce-it-step-by-step) on the real tUSD8; 23 relayer checks. QDay's ERC-4337 bundler (EntryPoint v0.7) and ERC-8004 registry: agents #1879 and #1880. |
 | Reliable end-to-end demo with transactions | [221 testnet transactions](docs/PROOF.md), each linked, including the arena and the Steward account's circle; the [live feed](https://sovereign.exprmnts.fun/live) reads every circle from the chain. |
 | UX and pitch | A practice circle in [demo mode](https://app.sovereign.exprmnts.fun/?mode=demo) needs no wallet, no gas and no friends; every step says in plain words what you sign and what the relayer or the agent does. |
@@ -283,12 +293,12 @@ Full threat model, residual risks and review log: [`docs/SECURITY.md`](docs/SECU
 | The organiser runs off with the pot | There is no owner, admin, upgrade or withdraw function. The organiser only gets a fee, capped at 5% of the pot and taken from discounts only. |
 | A member skips rounds, then wins (found in review, **fixed in v2**) | Only a member who paid every round so far can bid or be the default winner, and a round's dividend goes only to its payers ([`test_SkippedRoundMeansNoBid`](test/Agents.t.sol#L65), [`test_DividendOnlyToPayers`](test/Agents.t.sol#L90)). |
 | The Steward's model is prompt-injected | It has no tools: it can only write a proposal, clamped in code, which the member reads and signs. The circle refuses a mandate above its limit (`BadMandate`) and any bid above the cap (`OverMandate`). In the arena the circle's own name was an injection; the model's answers are in [`bench/steward.json`](bench/steward.json). |
-| The Steward's session key is stolen | It can sign ops that call `bid` and nothing else, at most 30 an hour, under a gas cap per op, until 17 Dec 2026; the owner key revokes it at once and a revoked key can never return ([`test_SessionKeyCannotExecute`](test/agent/StewardAccount.t.sol#L193), [`test_RevokeStopsTheKeyAtOnce`](test/agent/StewardAccount.t.sol#L258)). On chain the bundler refused it moving money and extending itself ([PROOF section 6](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc)). |
+| The Steward's session key is stolen | It can sign ops that call `bid` and nothing else, at most 30 an hour, under a gas cap per op, until 9 Jan 2027; the owner key revokes it at once and a revoked key can never return ([`test_SessionKeyCannotExecute`](test/agent/StewardAccount.t.sol#L193), [`test_RevokeStopsTheKeyAtOnce`](test/agent/StewardAccount.t.sol#L258)). On chain the bundler refused it moving money and extending itself ([PROOF section 6](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc)). |
 | The bidding agent is compromised or misbehaves | It can only call `agentBid`, only for members whose mandate names it, never above their cap or after expiry. Worst case: a bid at the cap the member chose. One signature revokes it ([`test_AgentHasNoOtherPowers`](test/Agents.t.sol#L247); refusals on chain in [PROOF section 4](docs/PROOF.md#refused-proven-by-simulation-no-transaction-sent)). |
 | A winner stops paying | Part of each winner's pot is held as security and pays their later shares. The app holds 100% of future dues by default (a circle can choose 0 to 100%). |
 | A stolen key redirects the pot | Every pot goes to a named, locked payee. A change waits the circle's delay (at least 1 hour), every member sees it, and one signature cancels it ([on chain](docs/PROOF.md#1-a-whole-circle-live-2026-11-22-2116-utc), steps 14 and 15). |
 | The circle never fills, or a round stalls | Joining is a pledge: an unfilled circle refunds every pledge. A stalled circle can be dissolved by anyone; what is left goes back pro rata, and held security joins that pool. |
-| A relayer, secretary or agent key is stolen | All three hold only tQDAY (gas). The relayer calls only the 18 functions on its [allow-list](api/relay.ts#L21-L41), only on circles our factories made, and every amount, round, payee, discount and cap is inside the member's signature. The worst a stolen key can do is stop working or spend its own gas; members can always call the contract directly. |
+| A relayer, secretary or agent key is stolen | All three hold only tQDAY (gas). The relayer calls only the 18 functions on its [allow-list](api/relay.ts#L21-L41), only on circles our factories made, and every amount, round, payee, discount and cap is inside the member's signature. The worst a stolen relayer or secretary key can do is stop working or spend its own gas; a stolen agent key can bid up to each member's cap (row above). Members can always call the contract directly. Every key with its worst case: [JUDGE.md](JUDGE.md#if-this-key-is-stolen). |
 
 4 invariants over random action sequences ([`test/Invariant.t.sol`](test/Invariant.t.sol)) check that no money is created or
 lost, the circle stays solvent and nobody wins twice.
@@ -414,8 +424,8 @@ Stated plainly, so nobody has to find them:
 - **QDay's bundler is used for the Steward only.** Members still sign EIP-3009 and EIP-712 messages that our relayer
   submits; the Steward's bids go through `bundler.qday.info` (EntryPoint v0.7). Aevum has no paymaster, so the account pays
   its own gas from its EntryPoint deposit; when the deposit runs out, the Steward stops bidding until the owner tops it up.
-- **The Steward's session key expires on 17 Dec 2026** (18:01 UTC). After that the owner key must grant a new one; until
-  then mandates that name the account get no bids. The plain bidding agent (#1879) is not affected.
+- **The Steward's session key expires on 9 Jan 2027** (19:07 UTC; rotated on 10 Dec, [tx](https://explorer-test.qday.info/tx/0xd98e2a5d2486bbdc3d3281d1d043660eb149635dd4e490e794b6ea96ad5527e9)).
+  After that the owner key must grant a new one; until then mandates that name the account get no bids. The plain bidding agent (#1879) is not affected.
 - **The Steward's model runs on our server**, through `claude -p` with no tools; members' goals and circle names are sent
   to it as data. If it is slow or unavailable, a fixed rule (the percent in the goal, else 10%) proposes the cap.
 - **Two agents, one service.** The bot that sends the Steward's bids and the plain agent's bids is ours; if it stops,
@@ -430,6 +440,14 @@ Stated plainly, so nobody has to find them:
 - **The Steward for every member:** one session key per member's account, rotated automatically before it expires, and
   ERC-8004 reputation for agents #1879 and #1880 from their placed and denied bids.
 - **An ERC-8004 identity for the secretary**, so members can see which agent tends their circle.
+- **Post-quantum path.** Today every key is ECDSA (secp256k1), like every account on Aevum. QDay's plan is hybrid
+  ECDSA + ML-DSA-65 keys first, then native ML-DSA accounts in its Phase 2. Sovereign is ready for the account side: each
+  circle checks every EIP-712 action with OpenZeppelin's `SignatureChecker` ([`_checkSig`](src/SovereignCircle.sol#L1087-L1090)),
+  which asks a smart-account member through EIP-1271 `isValidSignature`, so an ML-DSA account can bid, approve, set
+  mandates and standing orders, and change its payee with no circle change. Two parts still need work, and we say so:
+  gasless EIP-3009 joins and payments, and the EIP-2612 permit for standing orders, take `v, r, s` only (a smart-account
+  member can call `join` and `pay` directly and pay its own gas); and the Steward account checks its own keys with ECDSA,
+  so its `_validate` would move to an ML-DSA check.
 - **The relayer pays for itself:** a share of the capped organiser fee would pay the relayer's gas on mainnet (a plan, not built).
 - **A shared store for rate limits and the gas cap**, an own-gas fallback in the app, an auction extension against
   last-second bids, per-action nonces, and an external audit before real money.

@@ -87,7 +87,7 @@ export A=0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950          # Steward account (
 export G=0xF45E7f39Caba1d2055f613970575a7e7069636Be          # QDay's ERC-8004 identity registry
 cast call $A "entryPoint()(address)"                      --rpc-url $R   # 0x0000000071727De22E5E9d8BAf0edAc6f37da032 (v0.7)
 cast call $A "session()(address,uint48,uint48,uint16,uint128)" --rpc-url $R
-#   key 0x4Dceff…C2d2, validAfter, validUntil 1797530507 (17 Dec 2026 18:01 UTC), 30 ops an hour, 600000000000000 wei (0.0006 tQDAY) per op
+#   key 0x4Dceff…C2d2, validAfter, validUntil 1799521669 (9 Jan 2027 19:07 UTC), 30 ops an hour, 600000000000000 wei (0.0006 tQDAY) per op
 cast call $A "factories()(address[])"                     --rpc-url $R   # the v2 and v1 factories: it may only bid in their circles
 cast call $A "getDeposit()(uint256)"                      --rpc-url $R   # its gas deposit at the EntryPoint (no paymaster)
 cast call $A "owner()(address)"                           --rpc-url $R   # 0x7b6DCBdeB8C74C6Fa1F2ba2d765fBbA0718CD7B7

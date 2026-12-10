@@ -64,7 +64,7 @@ G=0xF45E7f39Caba1d2055f613970575a7e7069636Be
 cast call $G "ownerOf(uint256)(address)" 1879 --rpc-url $R    # → 0x31497cF442d889078D0e79212254eb648643439f (bidding agent)
 cast call $G "ownerOf(uint256)(address)" 1880 --rpc-url $R    # → 0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950 (Steward account)
 cast call 0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950 "session()(address,uint48,uint48,uint16,uint128)" --rpc-url $R
-# → session key, valid from, valid until (17 Dec 2026), 30 ops an hour, 0.0006 tQDAY gas cap per op
+# → session key, valid from, valid until (9 Jan 2027), 30 ops an hour, 0.0006 tQDAY gas cap per op
 ```
 
 ```bash
@@ -110,6 +110,6 @@ make test-fork   # 1 test: a whole gasless circle against the real tUSD8 on a fo
 - Rate limits and the gas cap are in memory, per serverless instance.
 - Bids are open and there is no auction extension yet. Payee names are self-declared, not KYC.
 - QDay's bundler carries only the Steward's bids (no paymaster: the account pays from its EntryPoint deposit); members still
-  sign messages that our relayer submits. The Steward's session key expires on 17 Dec 2026, and its model runs on our server
+  sign messages that our relayer submits. The Steward's session key expires on 9 Jan 2027, and its model runs on our server
   with no tools. Every cap and scope that protects money is enforced in the circle contract.
 - Full list: [README, Known constraints](README.md#known-constraints).

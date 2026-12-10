@@ -167,7 +167,7 @@ Response `200`:
 
 ```json
 { "maxDiscount": "4500", "pct": 15, "expiresAt": "1796933620", "rounds": 1,
-  "reason": "The fixed rule: you wrote 15%, so the cap is 15% of the pot, never above the circle's limit.",
+  "reason": "The fixed rule: you wrote 15%, so the cap is 15% of the pot, cut to the circle's limit if higher.",
   "source": "rules", "clamped": false, "circleLimit": "9000", "pot": "30000", "eligible": true }
 ```
 

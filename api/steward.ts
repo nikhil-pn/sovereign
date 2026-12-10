@@ -116,7 +116,7 @@ export default async function handler(req: Req, res: Res) {
       const pct = rulePct(goal);
       p = clampProposal(f, pct, f.size); // the rule asks for every round left
       asked = pct;
-      reason = /\d\s*(%|percent)/i.test(goal) ? `The fixed rule: you wrote ${pct}%, so the cap is ${pct}% of the pot, never above the circle's limit.` : `The fixed rule: no percent in your goal, so the cap is ${pct}% of the pot.`;
+      reason = /\d\s*(%|percent)/i.test(goal) ? `The fixed rule: you wrote ${pct}%, so the cap is ${pct}% of the pot, cut to the circle's limit if higher.` : `The fixed rule: no percent in your goal, so the cap is ${pct}% of the pot.`;
     }
 
     // "clamped": what was asked went past the circle: a cap above its limit (or below zero), or more rounds than are left.

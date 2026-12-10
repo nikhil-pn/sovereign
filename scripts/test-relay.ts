@@ -101,6 +101,25 @@ async function main() {
   ok(r.status === 400 && r.out.code === "WOULD_REVERT", "a v1 circle (previous factory) is still accepted; its rules then decide");
   r = await call(relay, { target: circle, fn: "initialize", args: [] });
   ok(r.status === 400 && r.out.code === "NOT_ALLOWED", "function outside the allow-list refused");
+  for (const fn of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    r = await call(relay, { target: circle, fn, args: [] }, "4.4.4.4");
+    ok(r.status === 400 && r.out.code === "NOT_ALLOWED", `inherited name "${fn}" is not on the allow-list`);
+  }
+  {
+    const raw = async (body: PropertyDescriptor) => {
+      let status = 0; let out: any;
+      const req = Object.defineProperty({ method: "POST", headers: { "x-vercel-forwarded-for": "6.6.6.6" } }, "body", body);
+      await relay(req as never, { status(c: number) { status = c; return this; }, json(b: unknown) { out = b; }, setHeader() {} } as never);
+      return { status, out };
+    };
+    // Vercel parses a JSON body lazily and throws on malformed JSON when req.body is read
+    const bad = await raw({ get() { throw new SyntaxError("Invalid JSON"); } });
+    ok(bad.status === 400 && bad.out.code === "BAD_REQUEST", "malformed JSON body (Vercel parser throws) is a 400 BAD_REQUEST");
+    const nul = await raw({ value: "null" });
+    ok(nul.status === 400 && nul.out.code === "NOT_ALLOWED", "a JSON null body is refused as a 400");
+    const arr = await raw({ value: "[1,2]" });
+    ok(arr.status === 400 && arr.out.code === "BAD_REQUEST", "a JSON array body is a 400 BAD_REQUEST");
+  }
   const far = nowSec() + 86400n;
   const bs = await kitty.signTypedData({ domain: circleDomain(circle), types: actionTypes, primaryType: "Bid", message: { member: kitty.address, round: 1n, discount: 1n, nonce: 0n, deadline: far } });
   r = await call(relay, { target: circle, fn: "bidWithSig", args: [kitty.address, 1n, far, bs] });

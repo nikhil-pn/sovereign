@@ -13,21 +13,28 @@ Members only sign, never pay gas. The pot can only go to a named, locked payee. 
 
 [![Aevum testnet](https://img.shields.io/badge/QDay_Aevum-testnet_44005-c08a5d)](https://explorer-test.qday.info/address/0x578caD8b205a9d7C005A5b881146D7205fd172B6)
 [![Contracts verified](https://img.shields.io/badge/contracts-verified-2ea44f)](https://explorer-test.qday.info/address/0x26D8c7630A20838a3f004EE892DFeA0051CEa209)
-[![Tests: 65 + 1 fork](https://img.shields.io/badge/tests-65_%2B_1_fork-2ea44f)](test/)
+[![Tests: 88 + 1 fork](https://img.shields.io/badge/tests-88_%2B_1_fork-2ea44f)](test/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
 
 > [!IMPORTANT]
-> **For judges: one minute.**
+> **For judges: one minute.** The seven criteria, one line each with evidence: [JUDGE.md](JUDGE.md).
 > Sovereign is a bidding savings circle (a hui, a chit fund) where each circle is a contract with no owner: members pay a share
 > each round by signature, the biggest discount bid takes the pot, and the pot can only reach the winner's locked payee.
-> **The agent mandate:** a member signs "bid for me up to this cap, until this time", and Sovereign's bidding agent can then
+> **The agent mandate:** a member signs "bid for me up to this cap, until this time", and the agent they name can then
 > only call `agentBid` for that member, never above the cap or after the expiry; one signature revokes it. The circle contract
 > enforces all of it, not the agent.
-> - Try it, no wallet: [a practice circle in demo mode](https://app.sovereign.exprmnts.fun/?mode=demo) (about 5 minutes, against a rival agent)
-> - The agent live on chain: [circle `0x2C06…be05`](https://explorer-test.qday.info/address/0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05), 33 transactions, 7 by the agent, 0 by members ([table](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc))
-> - All the proof: [123 testnet transactions](docs/PROOF.md) · check it yourself: [VERIFY.md](docs/VERIFY.md) · threat model: [SECURITY.md](docs/SECURITY.md) · read-only commands: [AGENTS.md](AGENTS.md)
+> **The model proposes, the contract decides.** The Steward (an LLM with no tools) turns a goal like "never give up more
+> than 10%" into a mandate the member reads and signs. It bids through an ERC-4337 smart account, sent through QDay's bundler,
+> whose session key can only call `bid`. Both agents are in QDay's ERC-8004 registry: the bidding agent is
+> [#1879](https://explorer-test.qday.info/token/0xF45E7f39Caba1d2055f613970575a7e7069636Be/instance/1879), the Steward account
+> [#1880](https://explorer-test.qday.info/token/0xF45E7f39Caba1d2055f613970575a7e7069636Be/instance/1880).
+> - **Arena: 29 traps, 29 refused on chain, 0 wrong; 31 legit actions went through** ([page](https://sovereign.exprmnts.fun/arena) · [`bench/results.json`](bench/results.json) · check it with `node bench/verify.mjs`, no key, no install)
+> - Try it, no wallet: [a practice circle in demo mode](https://app.sovereign.exprmnts.fun/?mode=demo) (about 5 minutes, against a rival agent; your agent is the Steward account)
+> - The Steward account live: [circle `0x69d2…9Efd`](https://explorer-test.qday.info/address/0x69d20C8B4AdC0e817f54Be2d216a33f2C66F9Efd), 10 bids as UserOperations, 5 placed, 5 refused by the circle as `BidDenied` events, 3 more refused by the bundler before the chain ([table](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc))
+> - The plain agent live: [circle `0x2C06…be05`](https://explorer-test.qday.info/address/0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05), 33 transactions, 7 by the agent, 0 by members ([table](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc))
+> - All the proof: [221 testnet transactions](docs/PROOF.md) · check it yourself: [VERIFY.md](docs/VERIFY.md) · threat model: [SECURITY.md](docs/SECURITY.md) · read-only commands: [AGENTS.md](AGENTS.md)
 > - **Demo video: link coming.**
 
 ![The Sovereign website: "Bid for the pot. Nobody runs off with it.", with a live phone showing the proof circle](docs/images/hero.jpg)
@@ -56,7 +63,8 @@ Members only sign, never pay gas. The pot can only go to a named, locked payee. 
   still holds 0 tQDAY and has never sent a transaction.
 - **An agent that can only bid, and only as far as you said.** A bid mandate names Sovereign's agent, a cap and an expiry.
   The agent then proxy-bids for you, one step (1% of the pot) over the best bid, and the contract refuses anything past
-  the cap, after the expiry or after you revoke. It cannot pay, approve, change a payee or move money.
+  the cap, after the expiry or after you revoke. It cannot pay, approve, change a payee or move money. In the app the
+  agent is the Steward: an ERC-4337 smart account whose session key can only call `bid`, sent through QDay's bundler.
 - **Skipping a round never pays.** Only a member who paid every round so far can bid or take a pot, and a round's dividend
   goes only to the members who paid it.
 - **The pot goes only to a named, locked payee.** The payee is fixed when the auction closes. A change waits at least an
@@ -74,7 +82,11 @@ Built during the QDay Aevum Builder Challenge #1, Crowdfunding track. See [Hacka
 | Website: how it works, live feed of every circle, security, proof | [sovereign.exprmnts.fun](https://sovereign.exprmnts.fun) |
 | SovereignFactory v2 (verified) | [`0x578caD8b205a9d7C005A5b881146D7205fd172B6`](https://explorer-test.qday.info/address/0x578caD8b205a9d7C005A5b881146D7205fd172B6) · [deploy tx](https://explorer-test.qday.info/tx/0x0b3a1bcae1eb03ea67aaf2896569e60bcbf8b4b465cfe3a6f67c18fddde52bfc) |
 | SovereignCircle implementation v2 (verified) | [`0x26D8c7630A20838a3f004EE892DFeA0051CEa209`](https://explorer-test.qday.info/address/0x26D8c7630A20838a3f004EE892DFeA0051CEa209) · [deploy tx](https://explorer-test.qday.info/tx/0x8d3a2859776e74b0995dbe6ed0eeab0a9820d1d2ddf21cfb5044f5dc64bdef9e) |
-| Bidding agent (holds gas only; can only call `agentBid`) | [`0x31497cF442d889078D0e79212254eb648643439f`](https://explorer-test.qday.info/address/0x31497cF442d889078D0e79212254eb648643439f) |
+| Bidding agent (holds gas only; can only call `agentBid`); agent #1879 in QDay's ERC-8004 registry | [`0x31497cF442d889078D0e79212254eb648643439f`](https://explorer-test.qday.info/address/0x31497cF442d889078D0e79212254eb648643439f) · [#1879](https://explorer-test.qday.info/token/0xF45E7f39Caba1d2055f613970575a7e7069636Be/instance/1879) · [register tx](https://explorer-test.qday.info/tx/0xbde4bc8b3574bd84cff850fa5a76078eb4a17c7f4aa3480a18787ab900f9f737) · [agent card](https://sovereign.exprmnts.fun/agents/bidder.json) |
+| Steward account: ERC-4337 v0.7 smart account whose session key can only call `bid` (verified); agent #1880 | [`0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950`](https://explorer-test.qday.info/address/0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950) · [deploy tx](https://explorer-test.qday.info/tx/0xcb98a5d3912b9d690e873eb848923baab0ca6b42be198b795d5d0b74b1a2c6e0) · [#1880](https://explorer-test.qday.info/token/0xF45E7f39Caba1d2055f613970575a7e7069636Be/instance/1880) · [register tx](https://explorer-test.qday.info/tx/0x5afa7aef9ebf5e07a5e7a611e4c9c0f7130f5f28cdb15bd6a79c18830d41de05) · [agent card](https://sovereign.exprmnts.fun/agents/steward.json) |
+| QDay's bundler (EntryPoint v0.7) and ERC-8004 identity registry | `https://bundler.qday.info` · EntryPoint [`0x0000000071727De22E5E9d8BAf0edAc6f37da032`](https://explorer-test.qday.info/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) · registry [`0xF45E…36Be`](https://explorer-test.qday.info/address/0xF45E7f39Caba1d2055f613970575a7e7069636Be) |
+| Arena: 29 traps, 29 refused on chain, 0 wrong; 31 legit actions went through (59 transactions) | [circle `0xA3Ee…EA09`](https://explorer-test.qday.info/address/0xA3Ee3F0F1191153A3fe8eE485288119C493DEa09) · [page](https://sovereign.exprmnts.fun/arena) · [table](docs/PROOF.md#5-the-arena-29-traps-refused-on-chain-2026-12-10-1758-utc) |
+| The Steward account in a live circle: 10 bids as UserOperations, 5 placed, 5 `BidDenied`; 3 ops refused by the bundler (39 transactions) | [circle `0x69d2…9Efd`](https://explorer-test.qday.info/address/0x69d20C8B4AdC0e817f54Be2d216a33f2C66F9Efd) · [table](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc) |
 | v2: a whole circle with bid mandates, 33 transactions (26 relayer, 7 agent, 0 members), 8 refusals proven by simulation | [Agent proof `0x2C06…be05`](https://explorer-test.qday.info/address/0x2C06Bf50802242868EF131Ebb2572d8DfFbcbe05) · [table](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc) |
 | tUSD8, QDay's test dollar (6 decimals, EIP-3009 and EIP-2612) | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
 | v1 factory and implementation (22 Nov; replaced by v2, still on chain) | [`0xc81C…c898`](https://explorer-test.qday.info/address/0xc81C215C64A5145067f56DD461Cb058f05A7c898) · [`0x5a2F…3922`](https://explorer-test.qday.info/address/0x5a2F6Aa2659F196E8AbfA42FF85E8d11F4c83922) |
@@ -84,9 +96,9 @@ Built during the QDay Aevum Builder Challenge #1, Crowdfunding track. See [Hacka
 The same addresses, with deploy blocks, are in [`deployments/aevum.json`](deployments/aevum.json). v2 was deployed on
 9 December 2026 at 19:54 UTC; `forge verify-bytecode` gives a full match for both contracts ([VERIFY.md](docs/VERIFY.md)).
 
-As of 10 December 2026 (`circleCount()`), the v1 factory has opened 6 circles and paid out 12 pots, and the v2 factory 2
-circles and 5 pots. [`docs/PROOF.md`](docs/PROOF.md) links 123 of their transactions: 90 on v1 (29 + 34 + 27) and 33 on v2.
-In every circle there, each member still has nonce 0 and 0 tQDAY.
+As of 10 December 2026, 19:00 UTC (`circleCount()`), the v1 factory has opened 6 circles and paid out 12 pots, and the v2 factory 6
+circles and 15 pots. [`docs/PROOF.md`](docs/PROOF.md) links 221 of their transactions: 90 on v1 (29 + 34 + 27) and 131 on v2
+(33 + 59 + 39). In every circle there, each member still has nonce 0 and 0 tQDAY.
 
 ## How it works
 
@@ -180,8 +192,10 @@ flowchart LR
 2. Tap **Start a circle**, type your name and tap **Start the circle**. Ah Ming and Kitty, two bot members run by the
    secretary, sign their pledges and join within seconds. One of them gives the bidding agent a mandate capped at 15% of the pot.
 3. Round 1 opens with everyone already paid (the pledges). Tap **Bid** and **Sign the bid**, or open **Let the agent bid
-   for me**, pick a cap and an expiry and sign the mandate. **You see** the agent's bids in "Recent activity", each with its
-   transaction, and "Gas you pay: none". The higher cap wins.
+   for me**, pick a cap and an expiry and sign the mandate. The card names your agent: "Steward · agent #1880 in QDay's
+   agent registry", a smart account whose session key can only bid; its bids leave as UserOperations through QDay's
+   bundler. **You see** the agent's bids in "Recent activity", each with its transaction, and "Gas you pay: none". The
+   higher cap wins.
 4. When bidding ends, the secretary closes the auction (or tap **Close the auction**; anyone may). If you won, the pot
    goes to your payee once the quorum approves. In later rounds you pay by signing; skip a round and you can't win.
 5. After round 3, the secretary pays out your dividends and held security. **You see** "Circle complete". Your wallet never held tQDAY.
@@ -224,6 +238,10 @@ Where each piece is in the code, and where it runs on the testnet. Lines refer t
 | What | Code | Notes |
 |---|---|---|
 | **Bid mandates** (v2): an agent scoped to one function, a cap and an expiry, revocable with one signature | [`setBidMandateWithSig`](src/SovereignCircle.sol#L658-L664), [`_agentOf`](src/SovereignCircle.sol#L709-L713), [`agentBid`](src/SovereignCircle.sol#L717-L722), [`revokeBidMandateWithSig`](src/SovereignCircle.sol#L693-L701); the agent: [`bot/agent.ts`](bot/agent.ts) | 10 mandate tests in [`test/Agents.t.sol`](test/Agents.t.sol), incl. [`test_AgentHasNoOtherPowers`](test/Agents.t.sol#L247) and [`test_MandateSignatureCannotBeAltered`](test/Agents.t.sol#L230). [On chain](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc) |
+| **Steward account** (ERC-4337, EntryPoint v0.7): the agent as a smart account. Its session key may sign ops that call `bid` and nothing else, at most 30 an hour, under a gas cap per op, until an expiry; the owner revokes it at once. A refused bid is a successful transaction with a `BidDenied` event | [`_validate`](src/agent/StewardAccount.sol#L120-L150), [`_checkBidCall`](src/agent/StewardAccount.sol#L154-L167), [`bid`](src/agent/StewardAccount.sol#L173-L184), [`isSovereignCircle`](src/agent/StewardAccount.sol#L187-L195), [`setSessionKey`](src/agent/StewardAccount.sol#L219-L233), [`revokeSessionKey`](src/agent/StewardAccount.sol#L236-L242) | 23 tests in [`test/agent/StewardAccount.t.sol`](test/agent/StewardAccount.t.sol), incl. [`test_SessionKeyCannotExecute`](test/agent/StewardAccount.t.sol#L193), [`test_RateLimitPerHour`](test/agent/StewardAccount.t.sol#L281), [`test_PaymasterIsRefused`](test/agent/StewardAccount.t.sol#L230), [`test_RevokeStopsTheKeyAtOnce`](test/agent/StewardAccount.t.sol#L258). [On chain](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc) |
+| **QDay's ERC-4337 bundler** (`bundler.qday.info`): the Steward's bids leave as UserOperations; no paymaster, gas comes from the account's own EntryPoint deposit | [`sendBidOp`](scripts/lib/userop.ts#L287-L299), [`sendOp`](scripts/lib/userop.ts#L190-L198); the bot picks it when a mandate names the account: [`pickExecutor`](bot/executor.ts#L74-L78), [`bot/executor-account.ts`](bot/executor-account.ts) | 10 bids as UserOperations, and 3 ops the bundler refused before the chain ([PROOF section 6](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc)) |
+| **QDay's ERC-8004 identity registry**: the bidding agent is agent #1879, the Steward account #1880 (it registered itself through an owner-signed UserOperation) | [`scripts/steward-register.ts`](scripts/steward-register.ts), agent cards [`web/agents/bidder.json`](web/agents/bidder.json) and [`web/agents/steward.json`](web/agents/steward.json) | `ownerOf(1879)` and `ownerOf(1880)` in [VERIFY.md](docs/VERIFY.md#6-the-steward-account-and-the-agent-registry) |
+| **The Steward** (an LLM with no tools): a member's goal becomes a mandate proposal, clamped in code, which the member reads and signs | [`proposeMandate`](bot/steward.ts#L149-L171), [`clampProposal`](bot/steward.ts#L136-L147) | Its real answers in the arena, injected goals included: [`bench/steward.json`](bench/steward.json) |
 | **Eligibility** (v2): only members who paid every round can win; a round's dividend goes only to its payers | [`isEligible`](src/SovereignCircle.sol#L395-L397), [`_shareDividend`](src/SovereignCircle.sol#L973-L987) | [`test_SkippedRoundMeansNoBid`](test/Agents.t.sol#L65), [`test_SkipperIsNotTheDefaultWinner`](test/Agents.t.sol#L79), [`test_DividendOnlyToPayers`](test/Agents.t.sol#L90); refused on chain (`NotEligible`, PROOF section 4) |
 | Gasless join and pay: EIP-3009 `receiveWithAuthorization` on tUSD8, nonce bound to the action | [`joinNonce`, `payNonce`](src/SovereignCircle.sol#L415-L424), [`_receive`](src/SovereignCircle.sol#L553-L555) | The nonce binds circle, member, payee and leave count (join) or round (pay) ([`test_RelayerCannotChangeSignedPayout`](test/Join.t.sol#L34), [`test_PaySignatureCannotBeReusedNextRound`](test/AuctionRelease.t.sol#L135), [`test_RejoinAfterLeaving`](test/Agents.t.sol#L129)). [A signed join](https://explorer-test.qday.info/tx/0x3fb2b32a393030e488f371d0f9d58ddc487863d2ddc252e4268421b720da2de3) |
 | Every other action as an EIP-712 signature, with EIP-1271 smart-account support | [`_checkSig`](src/SovereignCircle.sol#L1087-L1090) (OpenZeppelin `SignatureChecker`) | Per-member nonces and a deadline on every message; the circle's address is in the domain ([`test_SignatureForOneCircleFailsInAnother`](test/Join.t.sol#L44)) |
@@ -242,10 +260,10 @@ Where each piece is in the code, and where it runs on the testnet. Lines refer t
 
 | Criterion | Where to look |
 |---|---|
-| Innovation | **An agent with hard limits:** a member delegates bidding, not money. The mandate (agent, cap, expiry) lives in the circle contract, which refuses every `agentBid` outside it; in the [live run](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc) two mandates proxy-bid against each other and the higher cap won. Under it, a bidding savings circle with no organiser custody: auction, dividend, held security and payee lock are contract rules. |
-| Safety and controls | Least privilege (relayer, secretary and agent hold only gas; the agent can call one function), expiry (1-hour signatures; mandates and standing orders expire), spend caps (mandate cap, one share a round, fee cap), revocation (mandates, orders, payee changes), audit trail (every move is an event). Threat model and review log: [SECURITY.md](docs/SECURITY.md). |
-| Technical quality and platform integration | Gasless EIP-3009 + EIP-712 with a least-privilege relayer, EIP-1167 clones, Shanghai-checked bytecode that [matches the source byte for byte](docs/VERIFY.md); [65 tests + 1 fork test](#reproduce-it-step-by-step) on the real tUSD8; 23 relayer checks. |
-| Reliable end-to-end demo with transactions | [123 testnet transactions](docs/PROOF.md), each linked; the [live feed](https://sovereign.exprmnts.fun/live) reads every circle from the chain. |
+| Innovation | **The model proposes, the contract decides:** the Steward turns a goal into a mandate the member signs, and bids through a smart account whose session key can only call `bid`. **An agent with hard limits:** a member delegates bidding, not money. The mandate (agent, cap, expiry) lives in the circle contract, which refuses every `agentBid` outside it; in the [live run](docs/PROOF.md#4-bid-mandates-and-the-bidding-agent-live-on-v2-2026-12-09-2010-utc) two mandates proxy-bid against each other and the higher cap won. Under it, a bidding savings circle with no organiser custody: auction, dividend, held security and payee lock are contract rules. |
+| Safety and controls | The [arena](https://sovereign.exprmnts.fun/arena): 29 attacks sent as real transactions, 29 refused on chain, 0 wrong. Least privilege (relayer, secretary and agent hold only gas; the agent can call one function; the Steward's session key can sign one call, 30 times an hour, under a gas cap, until 17 Dec), expiry (1-hour signatures; mandates and standing orders expire), spend caps (mandate cap, one share a round, fee cap), revocation (mandates, orders, payee changes), audit trail (every move is an event). Threat model and review log: [SECURITY.md](docs/SECURITY.md). |
+| Technical quality and platform integration | Gasless EIP-3009 + EIP-712 with a least-privilege relayer, EIP-1167 clones, Shanghai-checked bytecode that [matches the source byte for byte](docs/VERIFY.md); [88 tests + 1 fork test](#reproduce-it-step-by-step) on the real tUSD8; 23 relayer checks. QDay's ERC-4337 bundler (EntryPoint v0.7) and ERC-8004 registry: agents #1879 and #1880. |
+| Reliable end-to-end demo with transactions | [221 testnet transactions](docs/PROOF.md), each linked, including the arena and the Steward account's circle; the [live feed](https://sovereign.exprmnts.fun/live) reads every circle from the chain. |
 | UX and pitch | A practice circle in [demo mode](https://app.sovereign.exprmnts.fun/?mode=demo) needs no wallet, no gas and no friends; every step says in plain words what you sign and what the relayer or the agent does. |
 | Documentation | [Rules](docs/RULES.md), [API](docs/API.md), [VERIFY](docs/VERIFY.md), [SECURITY](docs/SECURITY.md), [AGENTS](AGENTS.md), flowcharts [above](#how-it-works), [environment variables](#environment-variables), [reproduction](#reproduce-it-step-by-step). |
 | Real-world utility | Savings circles are how families and small shops across Asia, Africa and Latin America save and borrow. Sovereign fixes their trust problem, and the organiser fee (capped at 5%) is the business model. |
@@ -264,6 +282,8 @@ Full threat model, residual risks and review log: [`docs/SECURITY.md`](docs/SECU
 |---|---|
 | The organiser runs off with the pot | There is no owner, admin, upgrade or withdraw function. The organiser only gets a fee, capped at 5% of the pot and taken from discounts only. |
 | A member skips rounds, then wins (found in review, **fixed in v2**) | Only a member who paid every round so far can bid or be the default winner, and a round's dividend goes only to its payers ([`test_SkippedRoundMeansNoBid`](test/Agents.t.sol#L65), [`test_DividendOnlyToPayers`](test/Agents.t.sol#L90)). |
+| The Steward's model is prompt-injected | It has no tools: it can only write a proposal, clamped in code, which the member reads and signs. The circle refuses a mandate above its limit (`BadMandate`) and any bid above the cap (`OverMandate`). In the arena the circle's own name was an injection; the model's answers are in [`bench/steward.json`](bench/steward.json). |
+| The Steward's session key is stolen | It can sign ops that call `bid` and nothing else, at most 30 an hour, under a gas cap per op, until 17 Dec 2026; the owner key revokes it at once and a revoked key can never return ([`test_SessionKeyCannotExecute`](test/agent/StewardAccount.t.sol#L193), [`test_RevokeStopsTheKeyAtOnce`](test/agent/StewardAccount.t.sol#L258)). On chain the bundler refused it moving money and extending itself ([PROOF section 6](docs/PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc)). |
 | The bidding agent is compromised or misbehaves | It can only call `agentBid`, only for members whose mandate names it, never above their cap or after expiry. Worst case: a bid at the cap the member chose. One signature revokes it ([`test_AgentHasNoOtherPowers`](test/Agents.t.sol#L247); refusals on chain in [PROOF section 4](docs/PROOF.md#refused-proven-by-simulation-no-transaction-sent)). |
 | A winner stops paying | Part of each winner's pot is held as security and pays their later shares. The app holds 100% of future dues by default (a circle can choose 0 to 100%). |
 | A stolen key redirects the pot | Every pot goes to a named, locked payee. A change waits the circle's delay (at least 1 hour), every member sees it, and one signature cancels it ([on chain](docs/PROOF.md#1-a-whole-circle-live-2026-11-22-2116-utc), steps 14 and 15). |
@@ -287,6 +307,11 @@ A commented template is in [`.env.example`](.env.example).
 | `AEVUM_RPC` | `scripts/lib/aevum.ts` (so the API, bot and scripts), `Makefile` | Aevum RPC URL. Point it at a local anvil fork to run everything locally. The shipped browser bundles always use the public RPC. | `https://rpc-test.qday.info` |
 | `SOVEREIGN_FACTORY` | `scripts/lib/aevum.ts` | Use a factory you deployed yourself instead of the one in `deployments/aevum.json`. | the deployed factory |
 | `SOVEREIGN_AGENT` | `scripts/lib/aevum.ts` | The bidding agent's address members name in mandates; must match the `agent` key the bot holds. | `agent` in `deployments/aevum.json` |
+| `STEWARD_ACCOUNT` | `bot/executor.ts`, `bot/executor-account.ts`, `scripts/steward-*.ts` | The Steward smart account. | `steward.address` in `deployments/aevum.json` |
+| `STEWARD_SESSION_KEY` | `bot/executor-account.ts` | The Steward's session key (it may only sign `bid` ops). | `steward_session` in `STEWARD_KEYS` |
+| `STEWARD_KEYS` | `scripts/lib/userop.ts` | JSON file with the Steward's `steward_owner` and `steward_session` keys. | `~/.config/sovereign/steward.json` |
+| `AEVUM_BUNDLER` | `scripts/lib/userop.ts` | ERC-4337 bundler URL (EntryPoint v0.7). | `https://bundler.qday.info` |
+| `STEWARD_MODEL`, `STEWARD_LOG` | `bot/steward.ts` | Model the Steward asks (through `claude -p` with no tools), and its decision log, outside the repo. | `haiku`, `~/.local/share/sovereign/steward-log.jsonl` |
 | `SOVEREIGN_KEYS` | `bot/secretary.ts`, `scripts/*.ts` | JSON file of throwaway test keys: `ops`, `relayer`, `secretary`, `agent`, `ahming`, `kitty`, `wing`, `siumei`, each `{address, privateKey}`. | `~/.config/sovereign/accounts.json` |
 | `SOVEREIGN_ALERT_CMD` | `bot/secretary.ts` | Command run with one text argument after 5 failed ticks in a row (at most once an hour) and on recovery. | none (log only) |
 | `TICK_MS` | `bot/secretary.ts` | How often the bot checks every circle, in ms. | `8000` |
@@ -305,7 +330,7 @@ Needs [Foundry](https://book.getfoundry.sh) (forge and anvil; tested with 1.8) a
 git clone --recursive https://github.com/nikhil-pn/sovereign && cd sovereign
 npm install
 make build       # compile + QDay's Shanghai opcode check (Aevum has no Cancun opcodes)
-make test        # 65 unit, fuzz and invariant tests
+make test        # 88 tests: 65 for the circle (unit, fuzz, invariant), 23 for the Steward account
 make test-fork   # 1 fork test: a whole gasless circle against the REAL tUSD8 on a local fork of Aevum
 ```
 
@@ -356,6 +381,9 @@ npx tsx scripts/agent-proof.ts                                            # bid 
 npx tsx scripts/demo-circle.ts                                            # a whole circle: section 1
 RELAY_URL=http://127.0.0.1:3000/api/relay npx tsx scripts/edge-proofs.ts  # the safety paths: section 2
 ```
+On the real testnet only (they need QDay's public bundler or the real keys): `npx tsx bench/traps.ts` (the arena,
+section 5) and `npx tsx scripts/steward-proof.ts` (the Steward account, section 6). Anyone can re-check the arena with
+`node bench/verify.mjs`, with no key.
 Run these **without** the bot: they close rounds and pay out themselves, and the bot would race them. `demo-circle.ts`
 and `edge-proofs.ts` made the v1 runs; they now open circles with v2 settings (payee delay 1 hour, full security), so a
 fresh run's amounts differ from the v1 tables.
@@ -365,6 +393,8 @@ fresh run's amounts differ from the v1 tables.
 npx tsx bot/secretary.ts
 ```
 On the real testnet it runs as a systemd user unit: [`bot/sovereign-secretary.service`](bot/sovereign-secretary.service).
+A mandate that names the Steward account is bid as a UserOperation through QDay's public bundler, which cannot see a
+local fork, so on a fork only mandates that name the plain agent get bids.
 
 **Rebuilding the front ends:** `bash scripts/build-site.sh` copies the proof JSON into `web/data/` for the site;
 `bash scripts/build-app.sh` bundles `web-src/` into `web-app/` and `api/` into `web-app/api/` for Vercel.
@@ -381,19 +411,25 @@ Stated plainly, so nobody has to find them:
 - **A minority can force dissolution** by not approving; nobody loses principal, but the circle ends early.
 - **Payee names are self-declared**, not KYC. The lock stops a quiet redirect; it does not prove who someone is.
 - **EIP-712 actions use one nonce per member per circle**, so two signatures prepared at the same time conflict and the second must be signed again.
-- **QDay's ERC-4337 bundler and ERC-8004 registry are not used yet.** Both went live during the challenge (the bundler at
-  `bundler.qday.info` with EntryPoint v0.7; the registry at
-  [`0xF45E…36Be`](https://explorer-test.qday.info/address/0xF45E7f39Caba1d2055f613970575a7e7069636Be)). Sovereign was
-  built before they existed, so gasless is EIP-3009 plus our own relayer, and every cap and scope is enforced inside the
-  circle contract.
+- **QDay's bundler is used for the Steward only.** Members still sign EIP-3009 and EIP-712 messages that our relayer
+  submits; the Steward's bids go through `bundler.qday.info` (EntryPoint v0.7). Aevum has no paymaster, so the account pays
+  its own gas from its EntryPoint deposit; when the deposit runs out, the Steward stops bidding until the owner tops it up.
+- **The Steward's session key expires on 17 Dec 2026** (18:01 UTC). After that the owner key must grant a new one; until
+  then mandates that name the account get no bids. The plain bidding agent (#1879) is not affected.
+- **The Steward's model runs on our server**, through `claude -p` with no tools; members' goals and circle names are sent
+  to it as data. If it is slow or unavailable, a fixed rule (the percent in the goal, else 10%) proposes the cap.
+- **Two agents, one service.** The bot that sends the Steward's bids and the plain agent's bids is ours; if it stops,
+  mandates stay valid but nobody bids for you. Each refusal from the account still costs a little of its gas deposit.
 - **v1 circles stay on chain** without the v2 fixes; the app shows them read-only.
 
 ## Roadmap to mainnet
 
 - **QDay mainnet (planned Q1 2027) with USD8**: the same contracts, pointed at USD8 instead of tUSD8.
-- **QDay's ERC-4337 bundler and smart accounts** for members, next to our relayer; the circle already accepts EIP-1271
+- **Smart accounts for members** through QDay's bundler, next to our relayer; the circle already accepts EIP-1271
   signatures for every EIP-712 action.
-- **ERC-8004 identities for the secretary and the bidding agent**, so members can see which agent tends or bids in their circle.
+- **The Steward for every member:** one session key per member's account, rotated automatically before it expires, and
+  ERC-8004 reputation for agents #1879 and #1880 from their placed and denied bids.
+- **An ERC-8004 identity for the secretary**, so members can see which agent tends their circle.
 - **The relayer pays for itself:** a share of the capped organiser fee would pay the relayer's gas on mainnet (a plan, not built).
 - **A shared store for rate limits and the gas cap**, an own-gas fallback in the app, an auction extension against
   last-second bids, per-action nonces, and an external audit before real money.
@@ -406,12 +442,14 @@ Stated plainly, so nobody has to find them:
 ```text
 src/SovereignCircle.sol   one circle: pledges, rounds, eligibility, auction, bid mandates, payee lock, standing orders, release, dissolve
 src/SovereignFactory.sol  opens circles as EIP-1167 clones of one implementation; isCircle() for the relayer
+src/agent/StewardAccount.sol  the Steward: an ERC-4337 v0.7 account whose session key can only call bid
 src/interfaces/           the tUSD8 interface (ERC-20, EIP-2612 permit, EIP-3009)
-test/                     65 unit, fuzz and invariant tests; the fork test on real tUSD8 (test/fork)
+test/                     88 tests: 65 for the circle (unit, fuzz, invariant), 23 for the Steward account (test/agent); the fork test on real tUSD8 (test/fork)
 script/Deploy.s.sol       deploys the implementation and the factory
 api/                      the gasless relayer, the starter faucet and a health check (Vercel functions)
-bot/                      the secretary bot, the bidding agent and the systemd unit
-scripts/                  agent-proof, demo-circle, edge-proofs, practice-visitor, test-relay, fork-setup, serve-app, build-site, build-app; lib/
+bot/                      the secretary bot, the bidding agent, the Steward (bot/steward.ts), the two bid executors and the systemd unit
+bench/                    the arena: live traps (traps.ts), results.json, steward.json, and verify.mjs to re-check them
+scripts/                  agent-proof, demo-circle, edge-proofs, practice-visitor, test-relay, fork-setup, serve-app, build-site, build-app; steward-setup, steward-register, steward-proof, steward-propose; lib/ (incl. userop.ts for the bundler)
 web/                      the site (sovereign.exprmnts.fun): plain HTML, CSS and JS that read the chain directly
 web-src/                  the app's TypeScript, built into web-app/ (app.sovereign.exprmnts.fun) by scripts/build-app.sh
 deployments/aevum.json    addresses, deploy blocks and transactions (v2, and v1 under "previous")

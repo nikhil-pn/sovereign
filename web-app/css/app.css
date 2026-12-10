@@ -363,3 +363,15 @@ textarea.field { height: auto; padding: 14px 16px; line-height: 1.5; resize: non
   .home .wallet-art { height: 120px; }
   .home .wallet-art .wallet { transform: translateX(-50%) scale(0.54); }
 }
+
+/* ---------------------------------------------------------------- the Steward (goal → proposed mandate) */
+.steward { margin-top: 4px; }
+.steward textarea.field { min-height: 76px; }
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.st-chips .chip { height: auto; min-height: 30px; padding: 6px 12px; white-space: normal; text-align: left; line-height: 1.3; cursor: pointer; }
+.st-chips .chip:active { transform: scale(0.97); }
+.steward .next-actions { margin-top: 12px; }
+.st-prop { margin-top: 14px; }
+.st-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.tag.warn { background: #c99474; }
+.st-err { color: #b4532a; margin-top: 8px; }

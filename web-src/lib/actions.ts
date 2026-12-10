@@ -191,6 +191,36 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+/** The Steward's proposal for a bid mandate (POST /api/steward, docs/API.md). Nothing is signed or sent. */
+export interface StewardProposal {
+  maxDiscount: bigint;
+  pct: number;
+  expiresAt: number;
+  rounds: number;
+  reason: string;
+  source: "model" | "rules";
+  clamped: boolean;
+  eligible: boolean;
+}
+
+/** Ask the Steward to turn a goal into a mandate proposal. The model proposes; the member decides and signs. */
+export async function askSteward(circle: Address, member: Address, goal: string): Promise<StewardProposal> {
+  const r = await post<Record<string, unknown>>("/api/steward", { circle, member, goal }).catch((e) => {
+    if (e instanceof ApiError && e.code === "OFFLINE") throw new ApiError("Can't reach the Steward. Check your connection and try again.", "OFFLINE", 0);
+    throw e;
+  });
+  return {
+    maxDiscount: BigInt(String(r.maxDiscount)),
+    pct: Number(r.pct),
+    expiresAt: Number(r.expiresAt),
+    rounds: Number(r.rounds),
+    reason: String(r.reason ?? ""),
+    source: r.source === "model" ? "model" : "rules",
+    clamped: Boolean(r.clamped),
+    eligible: Boolean(r.eligible),
+  };
+}
+
 const DISCORD_FAUCET = "QDay's Discord gives 5 tUSD8 with the /faucet command.";
 
 /** Every starter-faucet failure as one plain sentence that points to QDay's own faucet. */

@@ -286,8 +286,12 @@ function nextStep(s: Snap): Next {
     const title = s.won[i] ? "You're paid in. Bidding is open." : mine ? "You lead the auction" : `${nameOf(r.bestBidder)} leads the auction`;
     return { key: `waitbid:${s.round}:${r.bestBidder}:${r.bestDiscount}:${s.agentBids.length}:${agentOn}`, kicker: round, title, body: `${lead}${canOutbid ? ` Bid ${usd(r.bestDiscount + bidStep())} or more to take the lead.` : ""} ${DEMO ? " When the timer ends, the secretary closes the auction and the bots approve, within seconds." : " The auction closes when the timer runs out."}${agentOn}`, actions: canOutbid ? `${stepper}<button class="btn-primary" data-act="bid">Outbid</button>${timer(r.bidEnd)}` : timer(r.bidEnd) };
   }
-  if (!r.closed)
-    return { key: `close:${s.round}`, kicker: round, title: "Bidding is over", body: DEMO ? "Anyone can close the auction now. Our secretary does it within seconds if you don't." : "Anyone can close the auction now. That picks this round's winner and locks their payee.", actions: `<button class="btn-primary" data-act="close">Close the auction</button>` };
+  if (!r.closed) {
+    // The secretary closes a round within seconds. Two minutes past the bidding end and still open: say so, plainly.
+    const late = t > r.bidEnd + 120n;
+    const body = late ? "The secretary is slow right now. Anyone can close the round: tap Close." : DEMO ? "Anyone can close the auction now. Our secretary does it within seconds if you don't." : "Anyone can close the auction now. That picks this round's winner and locks their payee.";
+    return { key: `close:${s.round}:${late}`, kicker: round, title: "Bidding is over", body, actions: `<button class="btn-primary" data-act="close">Close the auction</button>` };
+  }
   if (!r.released) {
     const who = nameOf(r.winner);
     const potLine = r.discount > 0n ? `${usd(r.collected - r.discount)} after a ${usd(r.discount)} discount, to ${iWin ? "your" : `${who}'s`} locked payee` : `${usd(r.collected)}, to ${iWin ? "your" : `${who}'s`} locked payee`;
@@ -400,7 +404,16 @@ let agentKey = "";
 
 const AGENT_LINE = "The agent can only bid for you, up to your cap. It can never move money, approve, or change your payee.";
 let capVal = 0n;
-let expPick: "round" | "day" | "end" = "end";
+let expPick: "round" | "day" | "end" | "steward" = "end";
+// The Steward (POST /api/steward): the member writes a goal, the model (or the fixed rule) proposes a cap and an
+// expiry, clamped by code to the circle; the numbers fill the form below and the member can change them before signing.
+const STEWARD_GOALS = ["I need the pot early for shop stock, never more than 15%", "Only if it is cheap", "I can wait. Bid for me only up to 5%"];
+let stGoal = "";
+let stBusy = false;
+let stErr = "";
+let stProp: (A.StewardProposal & { circle: string }) | null = null;
+/** The Steward's proposal for the circle on screen, if any. */
+const stewardFor = (s: Snap) => (stProp && same(stProp.circle, s.circle) ? stProp : null);
 const STEWARD_LINE = "It acts through a smart account whose session key can only bid.";
 const agentLink = (a: string = NET.mandateAgent) => `<a href="${NET.explorer}/address/${a}" target="_blank" rel="noopener"><code>${short(a)}</code> ↗</a>`;
 const isSteward = (a?: string) => Boolean(NET.steward && a && same(a as Address, NET.steward));
@@ -423,6 +436,8 @@ function circleEnd(s: Snap): number {
 }
 function expiryOf(s: Snap, pick: typeof expPick): number {
   const t = Number(nowSec());
+  const sp = stewardFor(s);
+  if (pick === "steward" && sp && sp.expiresAt > t + 60) return Math.min(sp.expiresAt, circleEnd(s));
   if (pick === "round" && s.r && !s.r.closed && Number(s.r.bidEnd) > t + 30) return Number(s.r.bidEnd);
   if (pick === "day") return t + 86400;
   return circleEnd(s);
@@ -437,6 +452,55 @@ function showCap() {
   if (keep) keep.textContent = `You'd still take at least ${usd(potOf() - capVal)} of the ${usd(potOf())} pot. ${scaled(capVal, "cap")}`;
   const until = document.getElementById("exp-at");
   if (until && snap) until.textContent = `Until ${when(expiryOf(snap, expPick))}`;
+}
+
+/** The Steward: a goal box, example goals, and the proposal (cap, expiry, reason, who proposed it). */
+function stewardBlock(s: Snap): string {
+  const sp = stewardFor(s);
+  const chips = STEWARD_GOALS.map((g) => `<button type="button" class="chip glass" data-goal="${esc(g)}">${esc(g)}</button>`).join("");
+  const out = sp
+    ? `<div class="st-prop">
+        <p class="st-tags"><span class="tag${sp.source === "model" ? " green" : ""}">${sp.source === "model" ? "Proposed by the model" : "Proposed by rules"}</span>${sp.clamped ? `<span class="tag warn">Clamped to the circle's limit</span>` : ""}</p>
+        <dl class="rows glass"><div><dt>Cap</dt><dd>${usd(sp.maxDiscount)} discount · ${sp.pct}% of the pot</dd></div><div><dt>Until</dt><dd>${when(Math.min(sp.expiresAt, circleEnd(s)))}</dd></div><div><dt>Why</dt><dd>${esc(sp.reason)}</dd></div></dl>
+        <p class="fine">The cap and expiry below are now filled in. Change them if you like, then sign. The circle refuses any cap above its limit.</p>
+      </div>`
+    : "";
+  return `<div class="steward">
+      <label class="fl" for="st-goal">Tell the Steward your goal</label>
+      <textarea class="field" id="st-goal" rows="2" maxlength="280" placeholder="For example: I need the pot early for shop stock"></textarea>
+      <div class="st-chips">${chips}</div>
+      <div class="next-actions"><button class="btn-glass" data-act="steward"${stBusy ? " disabled" : ""}>${stBusy ? `<span class="spinner"></span> Asking…` : "Ask the Steward"}</button></div>
+      ${stErr ? `<p class="fine st-err">${esc(stErr)}</p>` : ""}
+      ${out}
+      <p class="fine">The Steward only proposes numbers. Nothing happens until you sign.</p>
+    </div>`;
+}
+
+/** Ask the Steward for a cap and an expiry; on an answer, fill the mandate form with them. */
+async function stewardFlow() {
+  const s = snap;
+  if (!s || !w || !saved.current || stBusy) return;
+  const goal = stGoal.replace(/\s+/g, " ").trim();
+  if (!goal) {
+    stErr = "Write your goal first, or tap an example.";
+    return drawAgent(s);
+  }
+  stBusy = true;
+  stErr = "";
+  drawAgent(s);
+  try {
+    const p = await A.askSteward(saved.current, w.address, goal);
+    stProp = { ...p, circle: saved.current };
+    const max = capMax();
+    const step = bidStep();
+    capVal = clamp(p.maxDiscount, step < max ? step : max, max);
+    expPick = "steward";
+  } catch (e) {
+    stErr = e instanceof A.ApiError ? e.message : friendly(e);
+  } finally {
+    stBusy = false;
+    if (snap) drawAgent(snap);
+  }
 }
 
 /** Offer the agent while you can still win; once it's on, show its terms and a gasless stop button. */
@@ -464,13 +528,15 @@ function drawAgent(s: Snap) {
   } else {
     const rival = s.members.findIndex((m, k) => isBot(m) && liveMandate(s, k));
     const roundOpen = s.r && !s.r.closed && Number(s.r.bidEnd) > Number(nowSec()) + 30;
-    if (expPick === "round" && !roundOpen) expPick = "end";
-    const seg = ([["round", "This round"], ["day", "24 hours"], ["end", "Circle's end"]] as const)
-      .filter(([k]) => k !== "round" || roundOpen)
+    const sp = stewardFor(s);
+    if ((expPick === "round" && !roundOpen) || (expPick === "steward" && !sp)) expPick = "end";
+    const seg = ([["steward", "Steward"], ["round", "This round"], ["day", "24 hours"], ["end", "Circle's end"]] as const)
+      .filter(([k]) => (k !== "round" || roundOpen) && (k !== "steward" || sp))
       .map(([k, l]) => `<button type="button" data-exp="${k}" class="${k === expPick ? "on" : ""}">${l}</button>`)
       .join("");
     html = `<p class="kicker">Bidding agent</p><h2>Let the agent bid for me</h2>
       <p>${DEMO ? (rival >= 0 ? `${esc(nameOf(s.members[rival]))} has given ${isSteward(NET.mandateAgent) ? "Sovereign's bidding agent" : "the agent"} a mandate too, so the ${isSteward(NET.mandateAgent) ? "two agents bid against each other" : "agent bids for both of you"}, one step (1% of the pot) over the best bid, until one cap is reached. The higher cap wins.` : "If Ah Ming or Kitty bids, the agent outbids them for you, one step (1% of the pot) at a time, and never goes past your cap.") : "Away when bidding is open? The agent bids for you one step (1% of the pot) over the best bid, and never goes past your cap."}</p>
+      ${stewardBlock(s)}
       <div class="fl">Your cap: the biggest discount it may bid
         <div class="cap-row"><div class="stepper glass"><button data-cap="-1" aria-label="Lower cap">−</button><span id="cap-val"></span><button data-cap="1" aria-label="Higher cap">+</button></div><span class="fine" id="cap-keep"></span></div>
       </div>
@@ -483,7 +549,18 @@ function drawAgent(s: Snap) {
   const key = `${s.circle}:${s.round}:${html}`;
   if (key !== agentKey) {
     agentKey = key;
+    // Keep what the member typed (and their caret) across a redraw.
+    const typing = document.activeElement?.id === "st-goal" ? (document.activeElement as HTMLTextAreaElement) : null;
+    const sel = typing ? [typing.selectionStart, typing.selectionEnd] : null;
     el.innerHTML = html;
+    const box = document.getElementById("st-goal") as HTMLTextAreaElement | null;
+    if (box) {
+      box.value = stGoal;
+      if (sel) {
+        box.focus();
+        box.setSelectionRange(sel[0], sel[1]);
+      }
+    }
   }
   el.hidden = false;
   showCap();
@@ -1204,6 +1281,7 @@ const actions: Record<string, () => void> = {
     }),
   payee: () => payeeFlow(),
   mandate: () => mandateFlow(),
+  steward: () => void stewardFlow(),
   revokeMandate: () =>
     confirmTx({
       title: "Stop the agent",
@@ -1313,6 +1391,7 @@ function mandateFlow() {
       ["Your cap", `${usd(cap)} discount`],
       ["You'd still take", `at least ${usd(potOf() - cap)} of the ${usd(potOf())} pot`],
       ["Until", when(until)],
+      ...(stewardFor(s) ? [["Steward proposed", `${usd(stewardFor(s)!.maxDiscount)} cap · ${stewardFor(s)!.source === "model" ? "by the model" : "by rules"}`] as [string, string]] : []),
       ["It can", "only bid in this circle"],
       gasRow,
     ],
@@ -1500,6 +1579,11 @@ function circlesSheet() {
 
 // ---------------------------------------------------------------- events and loop
 
+document.addEventListener("input", (e) => {
+  const t = e.target as HTMLElement;
+  if (t.id === "st-goal") stGoal = (t as HTMLTextAreaElement).value;
+});
+
 document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
   const act = t.closest<HTMLElement>("[data-act]");
@@ -1509,6 +1593,13 @@ document.addEventListener("click", (e) => {
     const step = bidStep();
     capVal = clamp(capVal + BigInt(Number(cap.dataset.cap)) * step, step < capMax() ? step : capMax(), capMax());
     showCap();
+    return;
+  }
+  const goal = t.closest<HTMLElement>("[data-goal]");
+  if (goal) {
+    stGoal = goal.dataset.goal ?? "";
+    const box = document.getElementById("st-goal") as HTMLTextAreaElement | null;
+    if (box) box.value = stGoal;
     return;
   }
   const exp = t.closest<HTMLElement>("[data-exp]");

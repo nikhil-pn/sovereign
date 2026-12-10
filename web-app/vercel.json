@@ -7,6 +7,7 @@
   "functions": {
     "api/relay.mjs": { "maxDuration": 60 },
     "api/faucet.mjs": { "maxDuration": 60 },
-    "api/health.mjs": { "maxDuration": 60 }
+    "api/health.mjs": { "maxDuration": 60 },
+    "api/steward.mjs": { "maxDuration": 30 }
   }
 }

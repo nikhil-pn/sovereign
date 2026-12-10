@@ -1,6 +1,6 @@
-# Sovereign HTTP API (gasless relayer + starter faucet)
+# Sovereign HTTP API (gasless relayer, starter faucet, the Steward)
 
-Both run as serverless functions next to the web app (`/api/*` on the same origin). Members never send
+All run as serverless functions next to the web app (`/api/*` on the same origin). Members never send
 transactions: they sign in their wallet, the app posts the signature here, and the relayer pays the gas.
 
 All numbers that are `uint256` on chain are sent as **decimal strings**. All responses are JSON.
@@ -147,6 +147,67 @@ curl -s -X POST https://app.sovereign.exprmnts.fun/api/faucet -H 'content-type: 
 | 503 | `NOT_CONFIGURED` | `FAUCET_PRIVATE_KEY` is missing or is a public test key |
 
 The app turns every faucet error into a plain sentence that points to QDay's Discord `/faucet` (5 tUSD8), and every relayer code into a sentence a member can act on (`web-src/app/ui.ts`).
+
+## `POST /api/steward`
+
+The Steward turns a member's goal in plain words into a bid mandate they can read, change and sign. **The model
+proposes, the contract decides.** Nothing is signed or sent here: the answer only fills in the app's mandate form, and
+only the member's own signature (then `setBidMandateWithSig` through `/api/relay`) turns the agent on.
+
+```json
+{ "circle": "0x<v2 circle>", "member": "0x<member address>", "goal": "I need the pot early for shop stock, never more than 15%" }
+```
+
+```bash
+curl -s -X POST https://app.sovereign.exprmnts.fun/api/steward -H 'content-type: application/json' \
+  -d '{"circle":"0x<circle address>","member":"0x<member address>","goal":"Only if it is cheap"}'
+```
+
+Response `200`:
+
+```json
+{ "maxDiscount": "4500", "pct": 15, "expiresAt": "1796933620", "rounds": 1,
+  "reason": "The fixed rule: you wrote 15%, so the cap is 15% of the pot, never above the circle's limit.",
+  "source": "rules", "clamped": false, "circleLimit": "9000", "pot": "30000", "eligible": true }
+```
+
+| Field | Meaning |
+|---|---|
+| `maxDiscount` | the proposed cap, tUSD8 units (6 decimals), decimal string; always ≤ `circleLimit` |
+| `pct` | the cap as a percent of the pot |
+| `expiresAt` | unix seconds, decimal string; always at or before the circle's expected end (this round's bidding end, or now, plus every round left at full length and grace) |
+| `rounds` | how many rounds the proposal covers (at most the rounds left) |
+| `reason` | one short sentence, at most 140 characters, shown to the member as is |
+| `source` | `"model"` (a small Claude model wrote it) or `"rules"` (the fixed rule did) |
+| `clamped` | `true` when what was asked went past the circle: a cap above its limit (or below zero), or more rounds than are left |
+| `circleLimit`, `pot` | the circle's own discount limit and its pot, tUSD8 units |
+| `eligible` | `circle.isEligible(member)` now (paid every round so far, has not won); a member who has not paid this round yet reads `false` until they pay |
+
+**How it decides.** The function reads the circle from the chain (share, size, limit, round, the member's
+eligibility). If `ANTHROPIC_API_KEY` is set, it asks a small Claude model (`STEWARD_API_MODEL`, default
+`claude-haiku-5-5`) through the Anthropic Messages API: **no tools**, at most 200 tokens, a 12 s timeout, a system
+prompt (shared with the bot, `scripts/lib/steward.ts`) that puts the goal and the circle name inside `<data>` as
+untrusted data and asks for JSON only. The answer is parsed strictly. Without a key, after
+`STEWARD_DAILY_MODEL_CAP` model calls in a day (default 500, per instance), or when the model is slow, fails or
+answers anything but that JSON, the **fixed rule** answers instead: a percent written in the goal (`15%`), else 10%
+of the pot. Either way the code then clamps the cap to the circle's limit and the expiry to the circle's expected end.
+
+**The contract is still the guard.** Even a hijacked model can at worst propose numbers the member then reads, can
+change, and signs (or not). The circle refuses a mandate above its limit (`BadMandate`), and checks every `agentBid`
+against the signed cap and expiry (`NotAgent`, `MandateExpired`, `OverMandate`). The function never logs the goal,
+only a 12-character hash of it.
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `BAD_ADDRESS`, `BAD_JSON` | `circle` or `member` missing or not an address; the body is not JSON |
+| 400 | `BAD_GOAL` | `goal` missing, empty or longer than 280 characters |
+| 400 | `NOT_ALLOWED` | `circle` is not a circle of the current (v2) factory (`isCircle`); v1 circles have no mandates |
+| 400 | `NOT_MEMBER` | `member` is not a member of that circle |
+| 400 | `CIRCLE_DONE` | the circle has finished |
+| 405 | `METHOD` | not a POST |
+| 429 | `RATE_LIMITED` | over 12 requests per IP in 10 minutes (in memory, per instance) |
+| 503 | `RPC_BUSY` | the Aevum RPC did not answer in time |
+| 500 | `INTERNAL` | anything unexpected (logged on the server) |
 
 ## `GET /api/health`
 

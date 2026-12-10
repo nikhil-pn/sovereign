@@ -11,12 +11,13 @@ import { build } from "esbuild";
 import relay from "../api/relay";
 import faucet from "../api/faucet";
 import health from "../api/health";
+import steward from "../api/steward";
 import { aevum, FACTORY } from "./lib/aevum";
 import type { Req, Res } from "../api/lib/shared";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const ROOT = "web-app";
-const API: Record<string, (req: Req, res: Res) => unknown> = { relay, faucet, health };
+const API: Record<string, (req: Req, res: Res) => unknown> = { relay, faucet, health, steward };
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".webmanifest": "application/manifest+json", ".txt": "text/plain",

@@ -1,0 +1,43 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Sovereign Steward",
+  "description": "Sovereign's bidding agent as an ERC-4337 smart account on QDay Aevum. Members of a Sovereign savings circle name this account as the agent in a bid mandate they sign; it then bids for them, only up to each member's cap and until the mandate expires or is revoked (the circle contract checks this on every bid). The model signs with a session key that the account lets call one function only, bid(circle, member, discount, reason), within a validity window, a gas cap per operation and a cap on operations per hour, with no paymaster; the owner can rotate or revoke that key at once. Every bid, placed or refused, is a successful transaction with a BidPlaced or BidDenied event that records the model's one-line reason on chain. It can never pay, approve, move money, change a payee or leave a circle.",
+  "image": "https://sovereign.exprmnts.fun/favicon.svg",
+  "endpoints": [
+    {
+      "name": "web",
+      "endpoint": "https://app.sovereign.exprmnts.fun"
+    },
+    {
+      "name": "smartAccount",
+      "endpoint": "eip155:44005:0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950"
+    },
+    {
+      "name": "agentWallet",
+      "endpoint": "eip155:44005:0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950"
+    },
+    {
+      "name": "entryPoint",
+      "endpoint": "eip155:44005:0x0000000071727De22E5E9d8BAf0edAc6f37da032"
+    },
+    {
+      "name": "bundler",
+      "endpoint": "https://bundler.qday.info"
+    },
+    {
+      "name": "source",
+      "endpoint": "https://github.com/nikhil-pn/sovereign/blob/main/src/agent/StewardAccount.sol"
+    },
+    {
+      "name": "explorer",
+      "endpoint": "https://explorer-test.qday.info/address/0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950"
+    }
+  ],
+  "registrations": [
+    {
+      "agentId": 1880,
+      "agentRegistry": "eip155:44005:0xF45E7f39Caba1d2055f613970575a7e7069636Be"
+    }
+  ],
+  "supportedTrust": []
+}

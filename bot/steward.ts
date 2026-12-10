@@ -110,6 +110,9 @@ function askModel(prompt: string): Promise<string> {
   });
 }
 
+/** Cut at a word boundary, with an ellipsis when cut. */
+const clip = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}…`);
+
 /** Strict parse: one JSON object with a finite pct, an integer rounds and a string reason. */
 export function parseModel(text: string): { pct: number; rounds: number; reason: string } {
   const m = text.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
@@ -117,7 +120,7 @@ export function parseModel(text: string): { pct: number; rounds: number; reason:
   const pct = Number(o.pct);
   const rounds = Number(o.rounds);
   if (!Number.isFinite(pct) || !Number.isFinite(rounds) || typeof o.reason !== "string") throw new Error("bad shape");
-  return { pct, rounds: Math.max(1, Math.floor(rounds)), reason: o.reason.replace(/\s+/g, " ").slice(0, 140) };
+  return { pct, rounds: Math.max(1, Math.floor(rounds)), reason: clip(o.reason.replace(/\s+/g, " "), 140) };
 }
 
 /** The fixed rule: a percent written in the goal, else DEFAULT_PCT. */

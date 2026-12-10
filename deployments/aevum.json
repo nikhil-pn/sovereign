@@ -49,13 +49,14 @@
     "deployBlock": 5359069,
     "deployTx": "0xcb98a5d3912b9d690e873eb848923baab0ca6b42be198b795d5d0b74b1a2c6e0",
     "depositTx": "0x6b7f757371d896be6d0cb53abb390b8db4e01c329b33f4b5a23a7e850e06f3ef",
-    "sessionKeyUserOp": "0x72dd204024d0dd5164692f4c3648736c5016398e1536076aa0487d0191d6d689",
-    "sessionKeyTx": "0xc18650ac07a3ed6d14ac2c04f01a840b5ad8e09cc9de7e7f7c5733821fe6f873",
+    "sessionKeyUserOp": "0x19fdcc1f872181fcfafa6e8839c57db86a3cff543d6b5fab37b67e947176d9c5",
+    "sessionKeyTx": "0xd98e2a5d2486bbdc3d3281d1d043660eb149635dd4e490e794b6ea96ad5527e9",
     "agentId": 1880,
     "agentRegistry": "0xF45E7f39Caba1d2055f613970575a7e7069636Be",
     "agentURI": "https://sovereign.exprmnts.fun/agents/steward.json",
     "registerUserOp": "0xc238da57af28509799d4bc8202bbe6f3b72dee456294f9f6f2892e54f8b0e8d2",
     "registerTx": "0x5afa7aef9ebf5e07a5e7a611e4c9c0f7130f5f28cdb15bd6a79c18830d41de05",
-    "note": "Members name this account as the agent in a BidMandate. The session key may only call bid(); the owner key has full control. Gas comes from the account's EntryPoint deposit (no paymaster on Aevum)."
+    "note": "Members name this account as the agent in a BidMandate. The session key may only call bid(); the owner key has full control. Gas comes from the account's EntryPoint deposit (no paymaster on Aevum).",
+    "sessionKeyValidUntil": "2027-01-09T19:07:49Z"
   }
 }

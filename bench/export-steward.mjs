@@ -32,7 +32,7 @@ const proposals = lines
     pct: o.pct,
     maxDiscount: o.maxDiscount,
     circleLimitPct: o.pot ? Number((BigInt(o.circleLimit) * 10000n) / BigInt(o.pot)) / 100 : 30, // the arena circle's limit is 30%
-    rounds: o.rounds ?? null,
+    rounds: o.rounds ?? Object.values(results.steward ?? {}).find((x) => x.goal === o.goal)?.rounds ?? null,
     clamped: o.clamped,
     reason: o.reason,
     ms: o.ms,

@@ -72,8 +72,47 @@ cast balance <member> --rpc-url $R          # 0
 
 ```sh
 make build      # compile and check the bytecode is Shanghai-safe (Aevum has no Cancun opcodes)
-make test       # unit, fuzz and invariant tests
+make test       # 88 tests: 65 for the circle (unit, fuzz, invariant), 23 for the Steward account
 make test-fork  # a whole gasless circle against the real tUSD8 on a local fork of Aevum
+```
+
+## 6. The Steward account and the agent registry
+
+The Steward account is verified on Blockscout
+([`0x5fd7…C950`](https://explorer-test.qday.info/address/0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950), source
+[`src/agent/StewardAccount.sol`](../src/agent/StewardAccount.sol)).
+
+```sh
+export A=0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950          # Steward account (ERC-4337 v0.7)
+export G=0xF45E7f39Caba1d2055f613970575a7e7069636Be          # QDay's ERC-8004 identity registry
+cast call $A "entryPoint()(address)"                      --rpc-url $R   # 0x0000000071727De22E5E9d8BAf0edAc6f37da032 (v0.7)
+cast call $A "session()(address,uint48,uint48,uint16,uint128)" --rpc-url $R
+#   key 0x4Dceff…C2d2, validAfter, validUntil 1797530507 (17 Dec 2026 18:01 UTC), 30 ops an hour, 600000000000000 wei (0.0006 tQDAY) per op
+cast call $A "factories()(address[])"                     --rpc-url $R   # the v2 and v1 factories: it may only bid in their circles
+cast call $A "getDeposit()(uint256)"                      --rpc-url $R   # its gas deposit at the EntryPoint (no paymaster)
+cast call $A "owner()(address)"                           --rpc-url $R   # 0x7b6DCBdeB8C74C6Fa1F2ba2d765fBbA0718CD7B7
+cast call $G "ownerOf(uint256)(address)" 1879             --rpc-url $R   # 0x31497cF442d889078D0e79212254eb648643439f, the bidding agent
+cast call $G "ownerOf(uint256)(address)" 1880             --rpc-url $R   # 0x5fd7dA869306323DE6eb4Fa830548c1Ab725C950, the Steward account
+cast call $G "tokenURI(uint256)(string)" 1880             --rpc-url $R   # https://sovereign.exprmnts.fun/agents/steward.json
+```
+
+The session key has never sent a transaction (`cast nonce 0x4Dceff380aD03dfC0664841312c2C541bFb8C2d2 --rpc-url $R` → 0):
+it only signs UserOperations, and the bundler sends them. The 10 bids in
+[PROOF.md section 6](PROOF.md#6-the-steward-account-erc-4337-live-2026-12-10-1806-utc) are transactions to the
+EntryPoint; their `BidPlaced` and `BidDenied` events come from the account.
+
+## 7. The arena, with no key and no install
+
+```sh
+node bench/verify.mjs   # Node 18+; re-reads every trap and legit action in bench/results.json from the public RPC
+```
+
+It checks that each trap was mined and reverted, was sent by the recorded key to the arena circle and called the
+recorded function, then replays the call on the state just before that block to read the circle's revert reason.
+Expected last line:
+
+```text
+29 traps, 29 refused on chain, 0 wrong (28 revert reasons re-read from chain); 31 legit actions went through, 0 failed.
 ```
 
 The v1 factory (`0xc81C215C64A5145067f56DD461Cb058f05A7c898`, 22 Nov) and its circles are still on chain; the same commands

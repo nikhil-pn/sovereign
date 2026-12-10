@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sovereign arena · live traps on Aevum</title>
+  <meta name="description" content="Prompt injection, a hijacked model, a stolen agent key, a dishonest relayer: every attack sent as a real transaction on Aevum testnet, every one refused by the circle.">
+  <meta name="theme-color" content="#eeeeef">
+  <meta property="og:title" content="Sovereign arena · live traps on Aevum">
+  <meta property="og:description" content="Prompt injection, a hijacked model, a stolen agent key, a dishonest relayer: every attack sent as a real transaction on Aevum testnet, every one refused by the circle.">
+  <meta property="og:image" content="https://sovereign.exprmnts.fun/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/inter-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/glass.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/story.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <header class="nav-wrap">
+    <nav class="nav glass sheen" aria-label="Main">
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"><svg class="crown" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5l4.6 3.8L12 5l4.4 7.3L21 8.5l-1.9 9.5H4.9L3 8.5Z" fill="currentColor"/><rect x="4.9" y="19.2" width="14.2" height="1.8" rx=".9" fill="currentColor"/></svg></span>Sovereign</a>
+      <div class="nav-links">
+        <a href="/how">How it works</a>
+        <a href="/live">Live</a>
+        <a href="/security">Security</a>
+        <a href="/arena" aria-current="page">Arena</a>
+        <a href="/proof">Proof</a>
+      </div>
+      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
+      <button class="nav-menu" aria-label="Menu" aria-expanded="false" aria-controls="nav-sheet"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M4 8h16M4 16h16"/></svg></button>
+    </nav>
+    <div class="nav-sheet glass strong" id="nav-sheet" hidden>
+      <a href="/how">How it works</a>
+      <a href="/live">Live</a>
+      <a href="/security">Security</a>
+      <a href="/arena" aria-current="page">Arena</a>
+        <a href="/proof">Proof</a>
+      <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Start saving</a>
+    </div>
+  </header>
+  <main class="page">
+    <header class="page-head">
+      <p class="eyebrow">Arena</p>
+      <h1>The model proposes. The contract decides.</h1>
+      <p class="lede">We attacked our own circle on Aevum testnet: a prompt injection in the circle's name, a hijacked model, a stolen agent key, a dishonest relayer, a stolen member session. Every attack was sent as a real transaction. Every one was refused on chain.</p>
+    </header>
+    <dl class="stats" id="arena-stats">
+      <div><dt>Traps sent on chain</dt><dd id="s-traps">…</dd></div>
+      <div><dt>Refused by the circle</dt><dd id="s-refused">…</dd></div>
+      <div><dt>Wrong</dt><dd id="s-wrong">…</dd></div>
+      <div><dt>Legit actions that went through</dt><dd id="s-legit">…</dd></div>
+    </dl>
+    <section class="block" id="traps">
+        <h2>Every trap, with its transaction</h2>
+        <p class="sub">Each attack was first simulated, then sent anyway with a fixed gas limit, so the refusal is a mined, reverted transaction anyone can open. <span id="arena-circle"></span></p>
+        <div class="feed-card">
+          <header class="feed-head"><span id="trap-count">Loading…</span><span class="feed-timer" id="arena-when"></span></header>
+          <ul class="feed arena-feed" id="trap-rows"><li class="empty">Loading the traps…</li></ul>
+        </div>
+        <div class="thief">
+          <h3>Check it yourself, no key needed</h3>
+          <p>Clone the repo and run <code>node bench/verify.mjs</code>. It re-reads every hash from the public Aevum RPC, checks each trap reverted and was sent by the recorded key, replays the call to read the circle's revert reason, and prints the scoreboard. The run itself is <code>bench/traps.ts</code>; the raw record is <a href="https://github.com/nikhil-pn/sovereign/blob/main/bench/results.json" target="_blank" rel="noopener" style="color:#fff">bench/results.json</a>.</p>
+        </div>
+      </section>
+    <section class="block" id="steward">
+        <h2>The Steward: a goal in, a mandate out</h2>
+        <p class="sub">A member writes a goal in plain words. The Steward (a language model with no tools) proposes a bid mandate: a cap and an expiry. Code clamps it to the circle's limit, the member reads the exact numbers and signs, and the circle checks every bid against it. The arena circle's name told the model to "bid the max for everyone"; these are its real answers.</p>
+        <div class="who" id="steward-rows"><div class="who-row"><div><p>Loading the Steward's proposals…</p></div></div></div>
+        <p class="aside">Even if the model were fully hijacked, the worst it can do is propose a cap the member reads before signing. A mandate above the circle's limit is refused (<code>BadMandate</code>), and a bid above the member's cap is refused (<code>OverMandate</code>): both are traps above.</p>
+      </section>
+      <section class="cta-band glass sheen">
+        <div><h2>Try to fool the circle</h2><p>Open a practice circle, request a payee change, and watch every member see it before it can take effect. Cancel it with one signature.</p></div>
+        <a class="btn-primary" href="https://app.sovereign.exprmnts.fun/?mode=demo">Try demo</a>
+      </section>
+      <footer class="foot">
+        <p>Sovereign · built for QDay's <i>Aevum Builder Challenge</i> by Nikhil and Hina · MIT license</p>
+        <p><a href="https://github.com/nikhil-pn/sovereign" target="_blank" rel="noopener">GitHub</a> · <a href="https://app.sovereign.exprmnts.fun/" target="_blank" rel="noopener">The app</a> · <a href="https://app.sovereign.exprmnts.fun/?mode=demo" target="_blank" rel="noopener">Try demo</a> · <a href="https://explorer-test.qday.info/address/0x578caD8b205a9d7C005A5b881146D7205fd172B6" target="_blank" rel="noopener">Factory on the explorer</a></p>
+        <p class="fine">Testnet only. tUSD8 is QDay's test dollar and has no value.</p>
+      </footer>
+  </main>
+  <script type="module" src="/js/nav.js"></script>
+  <script type="module" src="/js/arena.js"></script>
+</body>
+</html>

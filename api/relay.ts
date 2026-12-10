@@ -147,7 +147,7 @@ export default async function handler(req: Req, res: Res) {
     limit(`ip:${ip}`, 30, 10 * 60_000);
 
     const { target, fn, args } = body<{ target?: unknown; fn?: unknown; args?: unknown }>(req);
-    if (typeof fn !== "string" || !(fn in ALLOWED)) throw new ApiError(400, "NOT_ALLOWED", "That action is not available.");
+    if (typeof fn !== "string" || !Object.hasOwn(ALLOWED, fn)) throw new ApiError(400, "NOT_ALLOWED", "That action is not available.");
     const rule = ALLOWED[fn];
     const to = asAddress(target, "target");
 
@@ -195,7 +195,7 @@ export default async function handler(req: Req, res: Res) {
       if (e instanceof BaseError) {
         const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
         const name = rev?.data?.errorName ?? "";
-        if (name) throw new ApiError(400, "WOULD_REVERT", FRIENDLY[name] ?? `The contract refused this (${name}).`);
+        if (name) throw new ApiError(400, "WOULD_REVERT", (Object.hasOwn(FRIENDLY, name) ? FRIENDLY[name] : `The contract refused this (${name}).`));
       }
       throw new ApiError(400, "WOULD_REVERT", "The contract would refuse this action (for example, the tUSD8 signature or balance is not valid).");
     }

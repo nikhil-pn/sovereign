@@ -36,15 +36,24 @@ export class ApiError extends Error {
   }
 }
 
+/** The request body as an object. A body that is not valid JSON, or JSON that is not an object, is a 400. */
 export function body<T>(req: Req): T {
-  if (typeof req.body === "string") {
+  let raw: unknown;
+  try {
+    raw = req.body; // Vercel parses JSON lazily: a malformed JSON body throws here
+  } catch {
+    throw new ApiError(400, "BAD_REQUEST", "That request body was not valid JSON.");
+  }
+  if (typeof raw === "string") {
     try {
-      return JSON.parse(req.body || "{}") as T;
+      raw = JSON.parse(raw || "{}");
     } catch {
       throw new ApiError(400, "BAD_JSON", "That request was not valid JSON.");
     }
   }
-  return (req.body ?? {}) as T;
+  raw ??= {};
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new ApiError(400, "BAD_REQUEST", "The request body must be a JSON object.");
+  return raw as T;
 }
 
 export function clientIp(req: Req): string {

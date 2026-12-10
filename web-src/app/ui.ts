@@ -126,6 +126,7 @@ const RELAY_CODES: Record<string, string | null> = {
   NOT_ALLOWED: `The relayer only sends Sovereign actions to Sovereign circles, so it refused this one. ${NOTHING_SENT}`,
   BAD_ARGS: "The app sent a request the relayer couldn't read. Reload the page and try again.",
   BAD_JSON: "The app sent a request the relayer couldn't read. Reload the page and try again.",
+  BAD_REQUEST: "The app sent a request the relayer couldn't read. Reload the page and try again.",
   BAD_ADDRESS: "One of the addresses in this request isn't valid. Check it and try again.",
   METHOD: "The app sent a request the relayer couldn't read. Reload the page and try again.",
   INTERNAL: `The relayer had a problem on its side. ${NOTHING_SENT} Please try again.`,

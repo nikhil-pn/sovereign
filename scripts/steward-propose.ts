@@ -8,6 +8,7 @@
 // checks the signed mandate again (BadMandate) and every bid against it (OverMandate). Logged to
 // ~/.local/share/sovereign/steward-log.jsonl.
 import { formatUnits, isAddress, type Address } from "viem";
+import { STEWARD_ACCOUNT } from "../bot/executor";
 import { circleFacts, proposeMandate } from "../bot/steward";
 import { circleAbi } from "./lib/abi";
 import { AGENT, aevum, publicClient } from "./lib/aevum";
@@ -37,7 +38,7 @@ console.log(
       primaryType: "BidMandate",
       message: {
         member: member ?? "<member address>",
-        agent: AGENT,
+        agent: STEWARD_ACCOUNT ?? AGENT, // the Steward account when deployed, as in the app
         maxDiscount: p.maxDiscount.toString(),
         expiresAt: p.expiresAt.toString(),
         nonce: nonce?.toString() ?? "<circle.nonces(member)>",

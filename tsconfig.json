@@ -10,5 +10,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.ts", "bot/**/*.ts", "api/**/*.ts"]
+  "include": ["scripts/**/*.ts", "bot/**/*.ts", "api/**/*.ts", "bench/**/*.ts"]
 }

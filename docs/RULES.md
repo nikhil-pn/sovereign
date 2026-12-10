@@ -47,7 +47,8 @@ the rules of a circle after it opens. There is no owner, no admin key and no upg
   circle's limit) and an **expiry**.
 - That agent, and no one else, may then call `agentBid` for the member: never above the cap, never after the expiry, and
   only while the member may bid (paid every round, has not won). It cannot pay, approve, change a payee, leave or move money.
-- Sovereign's agent bids one step (1% of the pot) over the best bid, so two mandates outbid each other until one cap is reached.
+- Sovereign's agent bids one step (1% of the pot) over the best bid. When two mandates meet, the lower one bids its cap and the
+  higher one bids one step over it, so the higher cap wins at about the lower cap plus one step (two bids, not a long war).
 - The member can revoke it any time with one signature (no gas); leaving the circle also clears it.
 
 ## 5. Payee lock (confirmation of payee)

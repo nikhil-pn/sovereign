@@ -50,7 +50,7 @@ Error codes from `/api/relay` (the `error` text is written for the member and sh
 | HTTP | `code` | When |
 |---|---|---|
 | 400 | `NOT_ALLOWED` | `fn` is not on the allow-list, or `target` is not the factory or a circle it created |
-| 400 | `BAD_JSON`, `BAD_ARGS`, `BAD_ADDRESS` | the body is not JSON, or an argument has the wrong count, type or format |
+| 400 | `BAD_JSON`, `BAD_REQUEST`, `BAD_ARGS`, `BAD_ADDRESS` | the body is not JSON (`BAD_JSON` for a raw string body, `BAD_REQUEST` for a malformed `application/json` body or JSON that is not an object), or an argument has the wrong count, type or format |
 | 400 | `WINDOW_TOO_LONG` | a signature's `deadline` or `validBefore` is more than 1 hour ahead |
 | 400 | `WOULD_REVERT` | the simulation reverted; `error` is the contract's reason in plain words |
 | 405 | `METHOD` | not a POST |
@@ -106,9 +106,14 @@ The agent then calls `agentBid(member, discount)` itself. That call is **not** r
 only accepts it from the named agent, before expiry, with `discount` ≤ the cap, from a member who `isEligible` (paid
 every round so far, has not won), and above the best bid. Sovereign's own agent is `0x3149…439f` (in
 `deployments/aevum.json` as `agent`, run by the secretary bot, `bot/agent.ts`): for each live mandate naming it, it
-bids 0 if nobody has bid, else the best bid plus one step (`max(1, pot / 100)`), never past the cap. Two mandates
-therefore outbid each other until the lower cap is reached. A member stops it at once with `revokeBidMandateWithSig`.
-In practice circles the bot gives one demo member a mandate (cap 15% of the pot, always below the circle's limit),
+bids 0 if nobody has bid, else the best bid plus one step (`max(1, pot / 100)`), never past the cap. When two mandates
+meet it settles the war in two bids, as eBay does: the runner-up's proxy bids its own cap, then the leader's proxy bids one
+step over it (or its cap, if lower), so the higher cap wins at about the lower cap plus one step. It places at most 6 bids per
+circle per round and 60 an hour from its key (the Steward account: at most 10 ops per circle per hour), and does not bid
+where the share is below 0.01 tUSD8 unless the circle is a practice circle. A member stops it at once with `revokeBidMandateWithSig`.
+In practice circles (a "Practice · " name **and** the app's practice rules: 3 seats, 0.01 tUSD8, 100% security, 1% fee,
+30% max discount, 60% quorum, 1-hour payee delay, 15-minute grace, rounds of 60 to 120 s; a name alone is not enough) the
+bot gives one demo member a mandate (cap 15% of the pot, always below the circle's limit),
 so a visitor has a rival to outbid.
 
 Circle EIP-712 domain: `{ name: "Sovereign", version: "1", chainId: 44005, verifyingContract: <circle> }`.
@@ -116,7 +121,7 @@ tUSD8 domain: `{ name: "tUSD8", version: "2", chainId: 44005, verifyingContract:
 Type definitions: `scripts/lib/sign.ts` (shared by the app, the relayer and the bot).
 
 ### Rails (why the relayer is safe to leave open)
-- **Allow-list:** only the functions above, only on the factory or on `isCircle` circles. Anything else: `400 NOT_ALLOWED`.
+- **Allow-list:** only the functions above (own keys of the list: `constructor`, `__proto__`, `toString` are refused), only on the factory or on `isCircle` circles. Anything else: `400 NOT_ALLOWED`.
 - **Simulate first:** every call is simulated; a call that would revert is refused with the decoded reason (`400 WOULD_REVERT`) and never costs gas.
 - **Short signatures:** EIP-3009 windows (`validBefore - now`) and EIP-712 `deadline`s must be at most 1 hour ahead (`400 WINDOW_TOO_LONG`), so a leaked signature dies fast.
 - **Rate limits:** per IP 30 calls / 10 min and per member 60 calls / day; a global daily gas cap. `429 RATE_LIMITED`.
@@ -139,7 +144,7 @@ curl -s -X POST https://app.sovereign.exprmnts.fun/api/faucet -H 'content-type: 
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `BAD_ADDRESS`, `BAD_JSON` | `address` missing or not an address |
+| 400 | `BAD_ADDRESS`, `BAD_JSON`, `BAD_REQUEST` | `address` missing or not an address; the body is not valid JSON or not a JSON object |
 | 400 | `HAS_FUNDS` | the address already holds 0.03 tUSD8 or more |
 | 429 | `ALREADY_SENT` | this address already got its starter tUSD8 |
 | 429 | `RATE_LIMITED` | 3 requests from this IP today |
@@ -199,7 +204,7 @@ only a 12-character hash of it.
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `BAD_ADDRESS`, `BAD_JSON` | `circle` or `member` missing or not an address; the body is not JSON |
+| 400 | `BAD_ADDRESS`, `BAD_JSON`, `BAD_REQUEST` | `circle` or `member` missing or not an address; the body is not valid JSON or not a JSON object |
 | 400 | `BAD_GOAL` | `goal` missing, empty or longer than 280 characters |
 | 400 | `NOT_ALLOWED` | `circle` is not a circle of the current (v2) factory (`isCircle`); v1 circles have no mandates |
 | 400 | `NOT_MEMBER` | `member` is not a member of that circle |

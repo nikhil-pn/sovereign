@@ -41,6 +41,8 @@ controls only the account and its gas deposit, never a circle or a member's mone
 | A stolen Steward owner key | It controls the account: it can take the gas deposit (0.037 tQDAY on 10 Dec), move the ERC-8004 #1880 token, and bid through `execute` for members whose mandate names the account. It cannot touch members' tUSD8, which the account never holds, and every bid still meets the circle's mandate check. Members revoke the account with one signature | `agentBid`, `_agentOf`, `revokeBidMandateWithSig` |
 | A stolen relayer key | It holds gas only. It can spend that gas, or delay or drop members' signed actions. It cannot change anything a member signed or act for a member who did not sign; members can call the circle directly with their own gas | `_checkSig`, `receiveWithAuthorization` nonces, `BadSignature` |
 | A stolen secretary key | Every function it calls is open to anyone, so the key adds no power: `collect` still takes exactly one share a round within the signed order. It can spend its own gas or stop; anyone can then call the same functions. The same server also runs the bidding agent and signs for the two practice bot members in practice circles, so a server compromise is the bidding agent row above plus those two practice members | `collect`, `StandingOrderUsedUp`, `StandingOrderExpired` |
+| A bait "Practice · " circle drains or locks the demo members' money (found by red-team, **fixed in the bot**) | The demo members act only in circles whose rules equal the app's practice template (3 seats, 0.01 tUSD8, 100% security, 1% fee, 30% max discount, 60% quorum, 1 h payee delay, 15 min grace, 60 to 120 s rounds); they join only current-factory circles whose join deadline is at most an hour away, at most 3 at a time, and never below 0.3 tUSD8 of their own balance | `bot/practice.ts`, `bot/secretary.ts` |
+| A mandate war or a flood of circles burns the bot's gas or stalls it (found by red-team, **fixed in the bot**) | Two mandates settle in two bids (eBay-style), at most 6 agent bids per circle per round, 60 an hour from the agent key, 10 Steward ops per circle per hour, no bids below a 0.01 tUSD8 share outside practice circles; each secretary tick is time-boxed to 45 s and resumes round-robin | `bot/agent.ts`, `bot/secretary.ts` |
 | A dishonest or failing bundler | It can only submit or drop ops the session key signed; it cannot change one (the signature covers the op hash). If it drops them, the Steward stops bidding and mandates stay as signed; the owner can send ops through another bundler or directly | `userOpHash`, EntryPoint v0.7 |
 | The account's deposit is drained | Each op is capped at 0.0006 tQDAY and 30 ops an hour; refusals cost gas too, so the cap bounds the loss. An empty deposit only stops bidding | `maxCostPerOp`, `maxOpsPerHour` |
 | Runaway standing order | Exactly one share per round, at most `maxRounds`, until `expiresAt`, revocable; removing the token allowance also stops it | `collect`, `StandingOrder.t.sol` |
@@ -69,6 +71,11 @@ controls only the account and its gas deposit, never a circle or a member's mone
 - **Payee names are self-declared**, not KYC. The lock stops a quiet redirect; it does not prove identity.
 - **The Steward depends on us.** Its model runs on our server and its owner key is ours; if either stops, mandates that
   name the account get no bids until we restore them. The session key expires on 9 Jan 2027 and must be granted again.
+- **A winning discount larger than what was collected makes `release` revert** (`quotePayout` underflows; found by the
+  red-team on 11 Dec, Low). The cap is a share of the full chit (`share × size`), not of the round's collection, so when
+  under 40% of members paid a round, a bid at the cap closes fine and then `release` panics. Nobody loses money: after the
+  grace period the circle can be dissolved and everyone is refunded pro rata. The deployed v2 circles cannot change; the
+  fix (cap the discount at what was collected) is planned for the next contract version.
 - **The Steward's refusals cost gas.** A `BidDenied` is a successful transaction paid from the account's deposit; the
   hourly cap and per-op gas cap bound it.
 
@@ -84,6 +91,12 @@ controls only the account and its gas deposit, never a circle or a member's mone
 | 10 Dec 2026 | Default security held only half of a winner's pot | Medium | App default is now 100% of future dues |
 | 10 Dec 2026 | Minority veto, open joins, in-memory relayer limits | Low to medium | Accepted, listed above |
 | 10 Dec 2026 | Under systemd the Steward's model never ran (`claude` not on the unit's PATH), so practice mandates always used the fixed rule | Low | Fixed: the unit's PATH includes `~/.local/bin` |
+| 11 Dec 2026 | Independent red-team agent (Foundry PoCs): the secretary's demo members joined, paid and approved in any circle *named* "Practice · ", so a bait circle with no security and a 5% fee drained them (attacker nets more than one share per circle) | High | Fixed (bot): practice = name **and** the practice template's exact rules; join only on the current factory, join deadline at most 1 h away, at most 3 at once, 0.3 tUSD8 floor |
+| 11 Dec 2026 | Independent red-team agent: a bait practice circle with a `uint32` join window (~136 years) could lock demo pledges, since `cancelUnfilled` waits for `joinBy` | Medium | Fixed (bot): the join-deadline check above. The contract still allows long join windows for real circles (members choose to join) |
+| 11 Dec 2026 | Independent red-team agent: two mandates naming our agent fought one step at a time, about 40 `agentBid` transactions per round (dust shares make it free for the attacker, our gas pays) | Medium | Fixed (bot): two-bid settlement, 6 bids per circle per round, 60 an hour from the agent key, 10 Steward ops per circle per hour, 0.01 tUSD8 dust floor |
+| 11 Dec 2026 | Independent red-team agent: one secretary tick walked every circle with no time limit, so a flood of circles could delay real ones | Medium | Fixed (bot): 45 s time box per tick, round-robin |
+| 11 Dec 2026 | Independent red-team agent: `fn in ALLOWED` let inherited names (`constructor`, `toString`) past the allow-list check (they then failed later); a malformed JSON body returned 500 | Low | Fixed: `Object.hasOwn`; malformed or non-object body is `400 BAD_REQUEST` |
+| 11 Dec 2026 | Independent red-team agent: a winning discount above the round's collection makes `release` revert when under 40% of members paid | Low | Accepted for v2 (dissolve refunds everyone); fix planned for the next contract version, listed above |
 
 ## Reporting
 

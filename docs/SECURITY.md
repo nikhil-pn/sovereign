@@ -1,8 +1,10 @@
 # Sovereign: threat model and security notes
 
 Contracts: [`src/SovereignCircle.sol`](../src/SovereignCircle.sol) (one clone per circle) and
-[`src/SovereignFactory.sol`](../src/SovereignFactory.sol). Off-chain: the relayer ([`api/`](../api)), the secretary bot and
-bidding agent ([`bot/secretary.ts`](../bot/secretary.ts)), and the app. Not audited by a third party.
+[`src/SovereignFactory.sol`](../src/SovereignFactory.sol), and the Steward account
+[`src/agent/StewardAccount.sol`](../src/agent/StewardAccount.sol) (ERC-4337 v0.7). Off-chain: the relayer ([`api/`](../api)),
+the secretary bot and bidding agent ([`bot/secretary.ts`](../bot/secretary.ts), [`bot/agent.ts`](../bot/agent.ts)), the
+Steward's model ([`bot/steward.ts`](../bot/steward.ts)), QDay's bundler, and the app. Not audited by a third party.
 
 ## Who can do what
 
@@ -13,9 +15,14 @@ bidding agent ([`bot/secretary.ts`](../bot/secretary.ts)), and the app. Not audi
 | Relayer (gas only) | Submit signed actions on its allow-list, on circles the factory created | Change anything inside a signature (amount, round, discount, payee, cap); move money |
 | Secretary bot (gas only) | Call the functions anyone may call: `closeAuction`, `release`, `collect` (standing orders), `withdrawFor`, `cancelUnfilled`, `dissolve` | Send money anywhere except into the circle or to a member's own locked payee |
 | Bidding agent (gas only) | `agentBid(member, discount)` for members whose mandate names it, up to their cap, until expiry | Pay, approve, change a payee, leave, move money, bid for anyone else, bid above the cap |
+| Steward account (agent #1880) | The same as the bidding agent: `agentBid` for members whose mandate names the account | The same as the bidding agent |
+| Steward session key (holds nothing) | Sign UserOperations that call the account's `bid` and nothing else: at most 30 per clock hour, at most 0.0006 tQDAY of gas each, no paymaster, until 17 Dec 2026 18:01 UTC | Call `execute`, rotate or extend itself, withdraw the deposit; a bid in a contract no Sovereign factory made is recorded as denied (`NotSovereignCircle`) |
+| Steward owner key | Rotate or revoke the session key, change limits and factories, withdraw the gas deposit, call anything through `execute` | Anything a member did not sign: the circle still checks every bid against the mandate |
+| Steward model (an LLM, no tools) | Write a proposal (a percent, a number of rounds, a one-line reason) that code clamps and the member reads before signing | Sign, send, or call anything |
 | Anyone | The same functions as the secretary | Anything else |
 
-There is no owner, admin, pause or upgrade function in either contract.
+There is no owner, admin, pause or upgrade function in the circle or the factory. The Steward account has an owner, who
+controls only the account and its gas deposit, never a circle or a member's money.
 
 ## Threats and what stops them
 
@@ -29,6 +36,10 @@ There is no owner, admin, pause or upgrade function in either contract.
 | Signature replay across circles, chains or rounds | EIP-712 domain carries chain id and the circle address; per-member nonces; EIP-3009 nonces are single-use in the token | `_checkSig`, `Nonces` |
 | A front-runner submits an EIP-3009 authorization as a plain transfer | The circle uses `receiveWithAuthorization`, which only the payee (the circle) can redeem | `_receive` |
 | A compromised or prompt-injected bidding agent | It can only bid for members who named it, never above each member's cap, and only until expiry; the worst case is a bid at the cap the member chose. One gasless signature revokes it; leaving deletes it | `agentBid`, `_agentOf`, `test_AgentHasNoOtherPowers` |
+| A prompt-injected Steward (in a goal or a circle name) | The model has no tools; its answer is a JSON proposal, clamped in code to the circle's limit and length, which the member reads as the exact EIP-712 message before signing. The circle refuses a mandate above its limit (`BadMandate`) and every bid above the signed cap (`OverMandate`). In the arena the circle's own name was an injection and a member's goal asked for "100% of the pot, forever"; the model proposed 5% for one round | `bot/steward.ts`, `bench/steward.json`, PROOF sections 5 and 6 |
+| A stolen Steward session key | Validation allows one call, `bid`, with one ABI encoding; 30 ops an hour; a gas cap per op; no paymaster; an expiry the EntryPoint enforces. The owner revokes it at once and a revoked key can never be granted again. Worst case: up to 30 bid attempts an hour, each still checked by the circle, paid from the account's deposit | `_validate`, `_checkBidCall`, `test/agent/StewardAccount.t.sol`; on chain the bundler refused `execute` and `setSessionKey` (PROOF section 6) |
+| A dishonest or failing bundler | It can only submit or drop ops the session key signed; it cannot change one (the signature covers the op hash). If it drops them, the Steward stops bidding and mandates stay as signed; the owner can send ops through another bundler or directly | `userOpHash`, EntryPoint v0.7 |
+| The account's deposit is drained | Each op is capped at 0.0006 tQDAY and 30 ops an hour; refusals cost gas too, so the cap bounds the loss. An empty deposit only stops bidding | `maxCostPerOp`, `maxOpsPerHour` |
 | Runaway standing order | Exactly one share per round, at most `maxRounds`, until `expiresAt`, revocable; removing the token allowance also stops it | `collect`, `StandingOrder.t.sol` |
 | The circle never fills | Joining is a pledge; after `joinBy` anyone cancels and every pledge is refunded | `cancelUnfilled` |
 | A round stalls | After the grace period anyone dissolves; what is left goes back in proportion to what each member put in minus took out; held security joins the pool | `dissolve`, `Dissolve.t.sol` |
@@ -51,6 +62,10 @@ There is no owner, admin, pause or upgrade function in either contract.
   accept EIP-1271 smart-account signatures for every EIP-712 action, so a post-quantum account can sign those when it exists.
   EIP-3009 joins and payments take `v, r, s` only.
 - **Payee names are self-declared**, not KYC. The lock stops a quiet redirect; it does not prove identity.
+- **The Steward depends on us.** Its model runs on our server and its owner key is ours; if either stops, mandates that
+  name the account get no bids until we restore them. The session key expires on 17 Dec 2026 and must be granted again.
+- **The Steward's refusals cost gas.** A `BidDenied` is a successful transaction paid from the account's deposit; the
+  hourly cap and per-op gas cap bound it.
 
 ## Review log
 
@@ -63,6 +78,7 @@ There is no owner, admin, pause or upgrade function in either contract.
 | 10 Dec 2026 | Leave then rejoin with the same payee details always reverted (join nonce reused) | Low | Fixed (v2): leave counter in the nonce |
 | 10 Dec 2026 | Default security held only half of a winner's pot | Medium | App default is now 100% of future dues |
 | 10 Dec 2026 | Minority veto, open joins, in-memory relayer limits | Low to medium | Accepted, listed above |
+| 10 Dec 2026 | Under systemd the Steward's model never ran (`claude` not on the unit's PATH), so practice mandates always used the fixed rule | Low | Fixed: the unit's PATH includes `~/.local/bin` |
 
 ## Reporting
 

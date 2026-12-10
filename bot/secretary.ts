@@ -26,6 +26,7 @@ import { loadKeys } from "../scripts/lib/keys";
 import { sendContractTx } from "../scripts/lib/send";
 import { actionTypes, circleDomain, payNonce, receiveTypes, tusd8Domain, vrs } from "../scripts/lib/sign";
 import { runAgent } from "./agent";
+import { circleFacts, logLine, proposeMandate } from "./steward";
 
 const keys = loadKeys();
 const secretary = privateKeyToAccount(keys.secretary.privateKey as Hex);
@@ -206,10 +207,16 @@ async function tend(c: Address, now: bigint, v2: boolean) {
 // ------------------------------------------------------------ practice rival
 
 type Mandate = { agent: Address; expiresAt: bigint; active: boolean; maxDiscount: bigint };
-const PRACTICE_CAP_PCT = 15n; // of the pot; always kept below the circle's limit so the visitor can still win
+// The demo members' goals. The Steward (bot/steward.ts, an LLM with no tools) turns the goal into a cap; the code keeps
+// it at least one bid step below the circle's limit so the visitor can still win. If the model is unavailable the
+// Steward's fixed rule applies (the percent in the goal).
+const GOALS: Record<string, string> = {
+  Kitty: "I need the pot early for shop stock; never give up more than 15%",
+  "Ah Ming": "Only take the pot if it is cheap; never more than 8%",
+};
 
 /** If no demo member in this practice circle has a live mandate for our agent, the first eligible one (Kitty, then
- * Ah Ming) signs one: cap 15% of the pot, at least one bid step below the circle's limit. */
+ * Ah Ming) asks the Steward for a mandate from their goal and signs it. */
 async function practiceMandate(c: Address, name: string, members: Address[], share: bigint, size: number, now: bigint) {
   const ours = demo.filter((d) => members.includes(d.acct.address)).reverse(); // Kitty first
   const eligible: typeof ours = [];
@@ -224,20 +231,21 @@ async function practiceMandate(c: Address, name: string, members: Address[], sha
   const pot = share * BigInt(size);
   const step = pot / 100n > 0n ? pot / 100n : 1n;
   const circleMax = await read<bigint>(c, "maxDiscount");
-  let cap = (pot * PRACTICE_CAP_PCT) / 100n;
+  const proposal = await proposeMandate(await circleFacts(c), d.name, GOALS[d.name], { tag: "practice" });
+  let cap = proposal.maxDiscount;
   if (cap > circleMax - step) cap = circleMax - step;
   if (cap <= 0n) return;
-  const [roundLength, graceLength] = await Promise.all([read<number>(c, "roundLength"), read<number>(c, "graceLength")]);
-  const expiresAt = now + BigInt(size) * BigInt(roundLength + graceLength) + 3600n;
+  const expiresAt = proposal.expiresAt;
   const deadline = now + 1800n;
   const nonce = await read<bigint>(c, "nonces", [d.acct.address]);
   const sig = await d.acct.signTypedData({
     domain: circleDomain(c), types: actionTypes, primaryType: "BidMandate",
     message: { member: d.acct.address, agent: agent!.address, maxDiscount: cap, expiresAt, nonce, deadline },
   });
-  await tx(`${d.name} gives the agent a mandate in "${name}" (cap ${formatUnits(cap, 6)} tUSD8)`, c, "setBidMandateWithSig", [
+  const ok = await tx(`${d.name} gives the agent a mandate in "${name}" (Steward ${proposal.source}: cap ${formatUnits(cap, 6)} tUSD8, "${proposal.reason}")`, c, "setBidMandateWithSig", [
     d.acct.address, { agent: agent!.address, maxDiscount: cap, expiresAt }, deadline, sig,
   ]);
+  logLine({ kind: "mandate", at: new Date().toISOString(), circle: c, member: d.name, maxDiscount: cap.toString(), expiresAt: expiresAt.toString(), sent: ok });
 }
 
 // ------------------------------------------------------------ operator alerts

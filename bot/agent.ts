@@ -9,15 +9,17 @@
 //
 // The agent key holds gas only. The circle itself checks every agentBid (right agent, live mandate, cap), so a bug
 // here can at worst place a bid the member already allowed.
+//
+// A mandate may name the agent key (an EOA) or the Steward smart account (ERC-4337, deployments/aevum.json `steward`);
+// bot/executor.ts picks how the bid is sent for each member.
 import { formatUnits, type Address, type Hex, type LocalAccount } from "viem";
 import { circleAbi } from "../scripts/lib/abi";
 import { explorerTx, publicClient } from "../scripts/lib/aevum";
-import { sendContractTx } from "../scripts/lib/send";
+import { eoaExecutor, ourAgents, pickExecutor } from "./executor";
 
 type Round = { bidEnd: bigint; bestBidder: Address; bestDiscount: bigint; closed: boolean };
 type Mandate = { agent: Address; expiresAt: bigint; active: boolean; maxDiscount: bigint };
 const ZERO = "0x0000000000000000000000000000000000000000";
-const RECEIPT_TIMEOUT_MS = 60_000;
 const MAX_BIDS_PER_CALL = 40; // a backstop; a 1% step means at most ~30 bids reach any circle's cap
 
 export type AgentBidRecord = {
@@ -30,20 +32,22 @@ export type AgentBidRecord = {
   hash: Hex;
   block: string;
   status: "success" | "reverted";
+  via?: "eoa" | "account";
+  agent?: Address;
 };
 
 const read = <T>(c: Address, fn: string, args: readonly unknown[] = []) =>
   publicClient.readContract({ address: c, abi: circleAbi, functionName: fn as never, args: args as never }) as Promise<T>;
 
 /** What the agent would bid for `m` right now, or null if it should not bid. */
-async function nextBid(c: Address, m: Address, agent: Address, rd: Round, now: bigint, step: bigint, circleMax: bigint) {
+async function nextBid(c: Address, m: Address, agents: Address[], rd: Round, now: bigint, step: bigint, circleMax: bigint) {
   if (rd.bestBidder.toLowerCase() === m.toLowerCase()) return null;
   const md = await read<Mandate>(c, "mandateOf", [m]);
-  if (!md.active || md.agent.toLowerCase() !== agent.toLowerCase() || now > md.expiresAt) return null;
+  if (!md.active || !agents.some((a) => a.toLowerCase() === md.agent.toLowerCase()) || now > md.expiresAt) return null;
   if (!(await read<boolean>(c, "isEligible", [m]))) return null;
   const next = rd.bestBidder === ZERO ? 0n : rd.bestDiscount + step;
   const cap = md.maxDiscount < circleMax ? md.maxDiscount : circleMax;
-  return next <= cap ? { next, cap } : null;
+  return next <= cap ? { next, cap, agent: md.agent } : null;
 }
 
 /**
@@ -64,6 +68,8 @@ export async function runAgent(
   ]);
   const pot = share * BigInt(size);
   const step = pot / 100n > 0n ? pot / 100n : 1n;
+  const agents = ourAgents(agent.address);
+  const eoa = eoaExecutor(agent, log);
 
   for (let progress = true; progress && placed.length < MAX_BIDS_PER_CALL; ) {
     progress = false;
@@ -71,20 +77,23 @@ export async function runAgent(
       const now = (await publicClient.getBlock()).timestamp;
       const rd = await read<Round>(c, "getRound", [r]);
       if (rd.closed || now > rd.bidEnd) return placed;
-      const bid = await nextBid(c, m, agent.address, rd, now, step, circleMax);
+      const bid = await nextBid(c, m, agents, rd, now, step, circleMax);
       if (!bid) continue;
-
-      const { request } = await publicClient.simulateContract({ account: agent, address: c, abi: circleAbi, functionName: "agentBid", args: [m, bid.next] });
-      const gas = await publicClient.estimateContractGas(request as never);
-      const hash = await sendContractTx(publicClient as never, agent, { address: c, abi: circleAbi, functionName: "agentBid", args: [m, bid.next], gas: (gas * 12n) / 10n }, log);
-      const rc = await publicClient.waitForTransactionReceipt({ hash, timeout: RECEIPT_TIMEOUT_MS });
-      const ok = rc.status === "success";
+      const submit = await pickExecutor(bid.agent, eoa, agent.address);
+      if (!submit) continue; // the mandate names an agent we hold no key for
+      const why = `proxy bid: one step over the best bid, cap ${formatUnits(bid.cap, 6)}`;
+      const res = await submit(c, m, bid.next, why);
+      if (!res.hash) {
+        log(`· agent: ${res.via} bid ${formatUnits(bid.next, 6)} for ${nameOf(m)} in ${opts.label ?? c} refused before sending (${res.revertReason})`);
+        return placed;
+      }
+      const ok = res.status === "success";
       log(
-        `${ok ? "✓" : "✗"} agent: bid ${formatUnits(bid.next, 6)} for ${nameOf(m)} in ${opts.label ?? c} round ${r} (cap ${formatUnits(bid.cap, 6)})  ${explorerTx(hash)}`,
+        `${ok ? "✓" : "✗"} agent (${res.via}): bid ${formatUnits(bid.next, 6)} for ${nameOf(m)} in ${opts.label ?? c} round ${r} (cap ${formatUnits(bid.cap, 6)})  ${explorerTx(res.hash)}`,
       );
       placed.push({
         circle: c, round: r.toString(), member: m, memberName: nameOf(m), discount: bid.next.toString(), cap: bid.cap.toString(),
-        hash, block: rc.blockNumber.toString(), status: ok ? "success" : "reverted",
+        hash: res.hash, block: res.block ?? "", status: ok ? "success" : "reverted", via: res.via, agent: bid.agent,
       });
       if (!ok) return placed;
       progress = true;

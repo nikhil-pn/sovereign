@@ -401,7 +401,19 @@ let agentKey = "";
 const AGENT_LINE = "The agent can only bid for you, up to your cap. It can never move money, approve, or change your payee.";
 let capVal = 0n;
 let expPick: "round" | "day" | "end" = "end";
-const agentLink = () => `<a href="${NET.explorer}/address/${NET.agent}" target="_blank" rel="noopener"><code>${short(NET.agent)}</code> ↗</a>`;
+const STEWARD_LINE = "It acts through a smart account whose session key can only bid.";
+const agentLink = (a: string = NET.mandateAgent) => `<a href="${NET.explorer}/address/${a}" target="_blank" rel="noopener"><code>${short(a)}</code> ↗</a>`;
+const isSteward = (a?: string) => Boolean(NET.steward && a && same(a as Address, NET.steward));
+/** "Steward · agent #1880 in QDay's agent registry", linked to its ERC-8004 entry. */
+function agentWho(a: string = NET.mandateAgent) {
+  const id = NET.agentIds[a.toLowerCase()];
+  const name = isSteward(a) ? "Steward" : "Bidding agent";
+  if (id === undefined || !NET.agentRegistry) return name;
+  return `${name} · <a href="${NET.explorer}/token/${NET.agentRegistry}/instance/${id}" target="_blank" rel="noopener">agent #${id} in QDay's agent registry ↗</a>`;
+}
+/** The rows that say who the agent is: its registry entry, and the address it bids from. */
+const agentRows = (a: string = NET.mandateAgent) =>
+  `<div><dt>Agent</dt><dd>${agentWho(a)}</dd></div><div><dt>${isSteward(a) ? "Account" : "Address"}</dt><dd>${agentLink(a)}</dd></div>`;
 const when = (sec: number | bigint) => new Date(Number(sec) * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** The circle's expected end: this round's bidding end plus every later round at its full length and grace. */
 function circleEnd(s: Snap): number {
@@ -433,7 +445,7 @@ function drawAgent(s: Snap) {
   if (!el) return;
   const i = meIdx(s);
   const st = standingOf(s, i);
-  const show = s.version === 2 && s.phase === 1 && !!s.r && Boolean(NET.agent) && (st === "eligible" || st === "pay-first");
+  const show = s.version === 2 && s.phase === 1 && !!s.r && Boolean(NET.mandateAgent) && (st === "eligible" || st === "pay-first");
   if (!show) {
     el.hidden = true;
     agentKey = "";
@@ -446,8 +458,8 @@ function drawAgent(s: Snap) {
     const last = myBids.at(-1);
     html = `<p class="kicker">Your bidding agent</p><h2>The agent is bidding for you</h2>
       <p>Whenever someone else leads, it bids one step (1% of the pot) over the best bid for you, and stops at your cap.${st === "pay-first" ? " Pay this round first: until then it can't bid for you." : ""}</p>
-      <dl class="rows glass"><div><dt>Your cap</dt><dd>${usd(m.maxDiscount)} discount</dd></div><div><dt>Until</dt><dd>${when(m.expiresAt)}</dd></div><div><dt>This round</dt><dd>${last ? `${myBids.length} bid${myBids.length > 1 ? "s" : ""}, last ${usd(last.discount)} · ${txLink(last.tx, "tx")}` : "no bids yet"}</dd></div><div><dt>Agent</dt><dd>${agentLink()}</dd></div></dl>
-      <p class="fine">${AGENT_LINE}</p>
+      <dl class="rows glass"><div><dt>Your cap</dt><dd>${usd(m.maxDiscount)} discount</dd></div><div><dt>Until</dt><dd>${when(m.expiresAt)}</dd></div><div><dt>This round</dt><dd>${last ? `${myBids.length} bid${myBids.length > 1 ? "s" : ""}, last ${usd(last.discount)} · ${txLink(last.tx, "tx")}` : "no bids yet"}</dd></div>${agentRows(m.agent)}</dl>
+      <p class="fine">${AGENT_LINE}${isSteward(m.agent) ? ` ${STEWARD_LINE}` : ""}</p>
       <div class="next-actions"><button class="btn-primary" data-act="revokeMandate">Stop the agent</button><button class="btn-glass" data-act="mandate">Change the cap</button></div>`;
   } else {
     const rival = s.members.findIndex((m, k) => isBot(m) && liveMandate(s, k));
@@ -458,12 +470,13 @@ function drawAgent(s: Snap) {
       .map(([k, l]) => `<button type="button" data-exp="${k}" class="${k === expPick ? "on" : ""}">${l}</button>`)
       .join("");
     html = `<p class="kicker">Bidding agent</p><h2>Let the agent bid for me</h2>
-      <p>${DEMO ? (rival >= 0 ? `${esc(nameOf(s.members[rival]))} has given the agent a mandate too, so the agent bids for both of you, one step (1% of the pot) over the best bid, until one cap is reached. The higher cap wins.` : "If Ah Ming or Kitty bids, the agent outbids them for you, one step (1% of the pot) at a time, and never goes past your cap.") : "Away when bidding is open? The agent bids for you one step (1% of the pot) over the best bid, and never goes past your cap."}</p>
+      <p>${DEMO ? (rival >= 0 ? `${esc(nameOf(s.members[rival]))} has given ${isSteward(NET.mandateAgent) ? "Sovereign's bidding agent" : "the agent"} a mandate too, so the ${isSteward(NET.mandateAgent) ? "two agents bid against each other" : "agent bids for both of you"}, one step (1% of the pot) over the best bid, until one cap is reached. The higher cap wins.` : "If Ah Ming or Kitty bids, the agent outbids them for you, one step (1% of the pot) at a time, and never goes past your cap.") : "Away when bidding is open? The agent bids for you one step (1% of the pot) over the best bid, and never goes past your cap."}</p>
       <div class="fl">Your cap: the biggest discount it may bid
         <div class="cap-row"><div class="stepper glass"><button data-cap="-1" aria-label="Lower cap">−</button><span id="cap-val"></span><button data-cap="1" aria-label="Higher cap">+</button></div><span class="fine" id="cap-keep"></span></div>
       </div>
       <div class="fl">Expires<div class="seg glass" data-expseg>${seg}</div><span class="fine" id="exp-at"></span></div>
-      <dl class="rows glass"><div><dt>Agent</dt><dd>${agentLink()}</dd></div><div><dt>Circle's cap</dt><dd>${usd(capMax())}</dd></div></dl>
+      <dl class="rows glass">${agentRows()}<div><dt>Circle's cap</dt><dd>${usd(capMax())}</dd></div></dl>
+      ${isSteward(NET.mandateAgent) ? `<p class="fine">${STEWARD_LINE}</p>` : ""}
       <p class="fine strong">${AGENT_LINE}</p>
       <div class="next-actions"><button class="btn-primary" data-act="mandate">Sign and turn on</button></div>`;
   }
@@ -1195,7 +1208,7 @@ const actions: Record<string, () => void> = {
     confirmTx({
       title: "Stop the agent",
       lead: "The agent stops at once and places no new bids for you. A bid it already placed this round stays.",
-      rows: [["Circle", circleName()], ["Agent", agentLink()], gasRow],
+      rows: [["Circle", circleName()], ["Agent", agentWho(mandateAgentOfMe())], ["Address", agentLink(mandateAgentOfMe())], gasRow],
       cta: "Sign and stop",
       run: async (p) => (await signAndSend(p, "the stop", () => A.signRevokeMandate(w!, saved.current!))).tx,
       done: () => "Stopped. The agent can't bid for you any more.",
@@ -1278,6 +1291,13 @@ function orderFlow() {
   });
 }
 
+/** The agent your live mandate names (the Steward or the plain bidding agent), else the one new mandates name. */
+function mandateAgentOfMe(): string {
+  const s = snap;
+  const m = s ? liveMandate(s, meIdx(s)) : null;
+  return m?.agent ?? NET.mandateAgent;
+}
+
 /** Sign a bid mandate for Sovereign's agent: cap and expiry from the agent card. The relayer submits it. */
 function mandateFlow() {
   const s = snap!;
@@ -1286,9 +1306,10 @@ function mandateFlow() {
   const until = expiryOf(s, expPick);
   confirmTx({
     title: "Let the agent bid for you",
-    lead: AGENT_LINE,
+    lead: isSteward(NET.mandateAgent) ? `${AGENT_LINE} ${STEWARD_LINE}` : AGENT_LINE,
     rows: [
-      ["Agent", agentLink()],
+      ["Agent", agentWho()],
+      [isSteward(NET.mandateAgent) ? "Account" : "Address", agentLink()],
       ["Your cap", `${usd(cap)} discount`],
       ["You'd still take", `at least ${usd(potOf() - cap)} of the ${usd(potOf())} pot`],
       ["Until", when(until)],
@@ -1296,7 +1317,7 @@ function mandateFlow() {
       gasRow,
     ],
     cta: "Sign the mandate",
-    run: async (p) => (await signAndSend(p, "the mandate", () => A.signMandate(w!, saved.current!, NET.agent, cap, BigInt(until)))).tx,
+    run: async (p) => (await signAndSend(p, "the mandate", () => A.signMandate(w!, saved.current!, NET.mandateAgent, cap, BigInt(until)))).tx,
     done: () => "The agent is on. Whenever someone else leads, it bids for you, up to your cap. Stop it any time with one signature.",
   });
 }
@@ -1448,10 +1469,12 @@ function proofInto(sh: Sheet, back?: () => void) {
   sh.show(`<div class="info"><h2>Proof on chain</h2><dl class="rows glass">
     <div><dt>Factory</dt><dd>${a(`${NET.explorer}/address/${NET.factory}`, short(NET.factory))}</dd></div>
     <div><dt>Circle code</dt><dd>${a(`${NET.explorer}/address/${NET.implementation}`, short(NET.implementation))}</dd></div>
+    ${NET.steward ? `<div><dt>Steward account</dt><dd>${a(`${NET.explorer}/address/${NET.steward}`, short(NET.steward))}</dd></div>` : ""}
     <div><dt>Bidding agent</dt><dd>${a(`${NET.explorer}/address/${NET.agent}`, short(NET.agent))}</dd></div>
+    ${NET.agentRegistry ? `<div><dt>Agent registry</dt><dd>${Object.values(NET.agentIds).filter((x) => x !== undefined).map((id) => a(`${NET.explorer}/token/${NET.agentRegistry}/instance/${id}`, `#${id}`)).join(" · ")}</dd></div>` : ""}
     <div><dt>v1 factory (history)</dt><dd>${a(`${NET.explorer}/address/${NET.factoryV1}`, short(NET.factoryV1))}</dd></div>
     ${saved.current ? `<div><dt>Your circle</dt><dd>${a(`${NET.explorer}/address/${saved.current}`, short(saved.current))}</dd></div>` : ""}
-    <div><dt>Tests</dt><dd>${a("https://github.com/nikhil-pn/sovereign/tree/main/test", "69 Foundry tests")}</dd></div>
+    <div><dt>Tests</dt><dd>${a("https://github.com/nikhil-pn/sovereign/tree/main/test", "88 Foundry tests")}</dd></div>
     <div><dt>Live circles</dt><dd>${a(`${SITE}/live`, "sovereign.exprmnts.fun/live")}</dd></div>
     <div><dt>Every claim</dt><dd>${a(`${SITE}/proof`, "sovereign.exprmnts.fun/proof")}</dd></div>
     </dl></div>`, back);

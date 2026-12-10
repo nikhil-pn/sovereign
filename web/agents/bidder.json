@@ -1,0 +1,31 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Sovereign bidding agent",
+  "description": "Bids for members of Sovereign savings circles on QDay Aevum, only under a bid mandate each member signs: up to that member's cap, until its expiry. The circle contract enforces it: this key can only call agentBid; it can never pay, approve, move money, change a payee or leave, and one signature revokes it. It holds gas only.",
+  "image": "https://sovereign.exprmnts.fun/favicon.svg",
+  "endpoints": [
+    {
+      "name": "web",
+      "endpoint": "https://app.sovereign.exprmnts.fun"
+    },
+    {
+      "name": "agentWallet",
+      "endpoint": "eip155:44005:0x31497cF442d889078D0e79212254eb648643439f"
+    },
+    {
+      "name": "source",
+      "endpoint": "https://github.com/nikhil-pn/sovereign/blob/main/bot/agent.ts"
+    },
+    {
+      "name": "rules",
+      "endpoint": "https://github.com/nikhil-pn/sovereign/blob/main/docs/SECURITY.md"
+    }
+  ],
+  "registrations": [
+    {
+      "agentId": 1879,
+      "agentRegistry": "eip155:44005:0xF45E7f39Caba1d2055f613970575a7e7069636Be"
+    }
+  ],
+  "supportedTrust": []
+}

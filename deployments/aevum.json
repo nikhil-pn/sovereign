@@ -28,5 +28,11 @@
     }
   ],
   "agent": "0x31497cF442d889078D0e79212254eb648643439f",
-  "agentNote": "Sovereign's bidding agent: the key members name in a BidMandate. It holds gas only and can only call agentBid."
+  "agentNote": "Sovereign's bidding agent: the key members name in a BidMandate. It holds gas only and can only call agentBid.",
+  "agentIdentity": {
+    "registry": "0xF45E7f39Caba1d2055f613970575a7e7069636Be",
+    "agentId": 1879,
+    "agentURI": "https://sovereign.exprmnts.fun/agents/bidder.json",
+    "registerTx": "0xbde4bc8b3574bd84cff850fa5a76078eb4a17c7f4aa3480a18787ab900f9f737"
+  }
 }

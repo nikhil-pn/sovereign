@@ -10,7 +10,7 @@ Everything runs on QDay Aevum testnet (chain 44005). Nothing here needs a wallet
 4. **29 traps, 29 refused on chain, 0 wrong; 31 legit actions went through** ([arena](https://sovereign.exprmnts.fun/arena), re-check with `node bench/verify.mjs`, no key).
 5. **QDay's stack, used live:** ERC-4337 session key through `bundler.qday.info`, ERC-8004 agents #1879 and #1880, gasless EIP-3009 tUSD8; every EIP-712 signature also accepts EIP-1271, the path to ML-DSA accounts.
 
-**Demo video:** [youtu.be/7deQlLg5gho](https://youtu.be/7deQlLg5gho)
+**Demo video:** [youtu.be/0LQC-Qschyc](https://youtu.be/0LQC-Qschyc)
 
 **Headline: 29 traps, 29 refused on chain, 0 wrong; 31 legit actions went through** (10 Dec 2026, 17:58 to 18:18 UTC; members sent 0 transactions; gas 0.0072 tQDAY relayer + 0.0007 tQDAY agent) ([arena page](https://sovereign.exprmnts.fun/arena) ·
 [`bench/results.json`](bench/results.json) · check it yourself with `node bench/verify.mjs`, no key, no install).

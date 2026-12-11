@@ -35,7 +35,9 @@ Members only sign, never pay gas. The pot can only go to a named, locked payee. 
 > - **221 testnet transactions** in [PROOF.md](docs/PROOF.md). Members only signed: each still has nonce 0 and 0 tQDAY. What each agent key can do, and the worst case if it is stolen: [JUDGE.md](JUDGE.md#what-each-agent-key-can-and-cannot-do).
 > - **Post-quantum path:** every EIP-712 action is checked with OpenZeppelin's `SignatureChecker`, so a smart-account member signs through EIP-1271. QDay's ML-DSA accounts can use a circle with no contract change ([roadmap](#roadmap-to-mainnet)).
 >
-> **Demo video:** [youtu.be/7deQlLg5gho](https://youtu.be/7deQlLg5gho)
+> **Demo video:** [youtu.be/0LQC-Qschyc](https://youtu.be/0LQC-Qschyc)
+
+[![Watch the Sovereign film: Hina explains the circle, the Steward and the arena in about three minutes](docs/images/film.jpg)](https://youtu.be/0LQC-Qschyc)
 
 ![The Sovereign website: "Bid for the pot. Nobody runs off with it.", with a live phone showing the proof circle](docs/images/hero.jpg)
 
